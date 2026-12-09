@@ -598,6 +598,7 @@ fn check_for_blocks()
 
 fn move_puffle()
     if movement_timer == 0
+        check_destination_tile()
         movement_direction = 0
         if ((pads[0].held & BUTTON_LEFT) && can_move_in_direction(DIRECTION_LEFT))
             movement_direction = DIRECTION_LEFT
@@ -617,7 +618,6 @@ fn move_puffle()
         move_puffle_sprite()
         if movement_timer >= 8
             movement_timer = 0
-            check_destination_tile()
 
 fn move_block()
     if block_timer > 0
