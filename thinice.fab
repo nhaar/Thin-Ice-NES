@@ -35,11 +35,6 @@ struct LevelData
     /** Spawn point of the level (grid coordinates) */
     Coord spawn
     /**
-    Spawn point of the block in the level (grid coordinates)
-    0,0 -> no block
-    */
-    Coord block_spawn
-    /**
     Spawn point of the key in the level (grid coordinates)
     0,0 -> no key
     */
@@ -723,7 +718,7 @@ fn get_tile_index(U x, U y) U
 /**
 Load level data into the state
 
-effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, current_level
+effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, current_level, block_pos
 */
 fn load_level_into_memory(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
@@ -732,7 +727,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
     U tile
     U j
     U i
-    level_data.block_spawn = Coord(0, 0)
+    block_pos = Coord(0, 0)
     level_data.key_spawn = Coord(0, 0)
     teleporter1 = Teleporter(Coord(0, 0), 0)
     teleporter2 = Teleporter(Coord(0, 0), 0)
@@ -745,7 +740,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
         for j = 0; j < 16; j += 1
             tile = (level_data.ptr + U(i * 16))[j]
             if tile == 'Z' || tile == 'X'
-                level_data.block_spawn = Coord(j, i)
+                block_pos = Coord(U(j * TILE_LENGTH), U(i * TILE_LENGTH))
                 if tile == 'Z'
                     tile = 'A'
                 else
@@ -825,7 +820,6 @@ fn load_level()
     ppu_reset_addr($2000)
 
     has_key = false
-    block_pos = Coord(U(level_data.block_spawn.x * TILE_LENGTH), U(level_data.block_spawn.y * TILE_LENGTH))
     has_teleported = false
     U i = 0
     U j = 0
