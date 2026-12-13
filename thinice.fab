@@ -14,12 +14,9 @@ struct AnimatedTile
     /** Times the refreshes the animation has lasted */
     U timer
 
-/** A grid coordinate */
+/** A coordinate tuple */
 struct Coord
-    /** X grid coordinate */
     U x
-
-    /** Y grid coordinate */
     U y
 
 /** Information of a teleporter's state */
