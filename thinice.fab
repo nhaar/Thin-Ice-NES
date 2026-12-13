@@ -34,11 +34,6 @@ struct LevelData
     U number
     /** Spawn point of the level (grid coordinates) */
     Coord spawn
-    /**
-    Spawn point of the key in the level (grid coordinates)
-    0,0 -> no key
-    */
-    Coord key_spawn
 
 /** The number of frames the melting animation has */
 ct U MELT_TILE_FRAMES = 5
@@ -81,6 +76,9 @@ vars /game_vars
 
     /** a 16x15 flat grid where each coordinate is a tile of the current level */
     U[240] current_level
+
+    /** Grid coordinate where the key is at. 0,0 if there's no key */
+    Coord key_pos
 
 // *** PUFFLE STATE ***
     /** Pixel position of the puffle */
@@ -718,7 +716,7 @@ fn get_tile_index(U x, U y) U
 /**
 Load level data into the state
 
-effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, current_level, block_pos
+effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, current_level, block_pos, key_pos
 */
 fn load_level_into_memory(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
@@ -728,7 +726,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
     U j
     U i
     block_pos = Coord(0, 0)
-    level_data.key_spawn = Coord(0, 0)
+    key_pos = Coord(0, 0)
     teleporter1 = Teleporter(Coord(0, 0), 0)
     teleporter2 = Teleporter(Coord(0, 0), 0)
     hidden_path_stage = 0
@@ -746,7 +744,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
                 else
                     tile = 'F'
             else if tile == 'K' || tile == 'Q' || tile == 'W'
-                level_data.key_spawn = Coord(j, i)
+                key_pos = Coord(j, i)
                 if tile == 'K'
                     tile = 'A'
                 else if tile == 'Q'
@@ -925,9 +923,9 @@ fn check_destination_tile()
                 coords = teleporter1.pos
             puffle_pos = Coord(U(coords.x * TILE_LENGTH), U(coords.y * TILE_LENGTH))
             has_teleported = true
-        if compare_coord(coords, level_data.key_spawn)
+        if compare_coord(coords, key_pos)
             has_key = true
-            level_data.key_spawn = Coord(0, 0)
+            key_pos = Coord(0, 0)
         Coord neighbor
         U neighbor_tile
         Bool can_move = false
@@ -1138,8 +1136,8 @@ fn update_sprites()
                 
                 i = add_sprite(i, block_pos.x, block_pos.y, is_left, is_up, 2, 68)
             
-            if (level_data.key_spawn.x != 0)
-                i = add_sprite(i, U(level_data.key_spawn.x * TILE_LENGTH), U(level_data.key_spawn.y * TILE_LENGTH), is_left, is_up, 3, 70)
+            if (key_pos.x != 0)
+                i = add_sprite(i, U(key_pos.x * TILE_LENGTH), U(key_pos.y * TILE_LENGTH), is_left, is_up, 3, 70)
             if (teleporter1.pos.x != 0 && !has_teleported)
                 U spr = 72 + U((teleporter1.timer >> TP_TIMER_POWER) * 2)
                 i = add_teleporter_sprite(i, teleporter1, is_left, is_up)
