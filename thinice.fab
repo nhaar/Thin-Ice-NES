@@ -44,6 +44,17 @@ struct MoveableObject
     /** Direction of current movement, if different from 0 */
     U direction
 
+/** Tracks the tiles being melted */
+struct MelterTracker
+    /**
+    Array keeps track of all tiles that are being melted, so the game can progress their animation 
+    The maximum amount of melting tiles is the number of frames since the puffle moves as fast as the animation clears
+    */
+    AnimatedTile[MELT_TILE_FRAMES] tiles
+
+    /** This tracks the index in tiles that you can add a new melting tile without overriding a tile that is being animated */
+    U index
+
 /** Dynamic state of the game */
 struct LevelState
     /** a 16x15 flat grid where each coordinate is a tile of the current level */
@@ -63,6 +74,9 @@ struct LevelState
 
     /** If player has teleported yet */
     Bool has_teleported
+
+    /** State of melting tiles */
+    MelterTracker melting
 
 /** The number of frames the melting animation has */
 ct U MELT_TILE_FRAMES = 5
@@ -107,15 +121,6 @@ vars /game_vars
     LevelState level_state
 
 // *** ANIMATION STATE ***
-    /**
-    Array keeps track of all tiles that are being melted, so the game can progress their animation 
-    The maximum amount of melting tiles is the number of frames since the puffle moves as fast as the animation clears
-    */
-    AnimatedTile[MELT_TILE_FRAMES] melting_tiles
-
-    /** This tracks the index in melting_tiles that you can add a new melting tile without overriding a tile that is being animated */
-    U melt_index = 0
-
     /**
     An array of changes to the PPU that will be done in the next NMI
     It is stored like this to be able to update as many tiles as possible per refresh
@@ -664,7 +669,7 @@ fn change_tile_and_update(U x, U y, U type)
 Melts the tile the puffle is at by one stage in the animation
 
 depends on: level_state
-effect: updates melting_tiles, level_state, buffers, buffer_index
+effect: updates level_state, buffers, buffer_index
 */
 fn melt_tile()
     Coord coords = get_current_tile()
@@ -674,10 +679,10 @@ fn melt_tile()
         U new_tile = 0
         // ice -> water
         if (tile == 'A')
-            melting_tiles[melt_index] = AnimatedTile(coords.x, coords.y, 0)
-            melt_index += 1
-            if melt_index >= MELT_TILE_FRAMES
-                melt_index = 0
+            level_state.melting.tiles[level_state.melting.index] = AnimatedTile(coords.x, coords.y, 0)
+            level_state.melting.index += 1
+            if level_state.melting.index >= MELT_TILE_FRAMES
+                level_state.melting.index = 0
             new_tile = 'M'
         // thick -> ice
         else if (tile == 'F')
@@ -716,7 +721,7 @@ fn get_tile_index(U x, U y) U
 /**
 Load level data into the state
 
-effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
+effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state
 */
 fn load_level_into_memory(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
@@ -731,10 +736,11 @@ fn load_level_into_memory(U level, Coord spawn_point)
     teleporter2 = Teleporter(Coord(0, 0), 0)
     level_state.has_key = false
     level_state.has_teleported = false
+    level_state.melting.index = 0
     hidden_path_stage = 0
     hidden_path_timer = 0
     for i = 0; i < MELT_TILE_FRAMES; i += 1
-        melting_tiles[i] = AnimatedTile(0, 0, 0)
+        level_state.melting.tiles[i] = AnimatedTile(0, 0, 0)
     buffer_index = 0
     for i = 0; i < 15; i += 1
         for j = 0; j < 16; j += 1
@@ -845,7 +851,7 @@ fn load_level()
 /**
 Sets up the first level
 
-effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index
+effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index
 */
 fn build_first_level()
     level_state.puffle.pos = Coord(224, 160)
@@ -856,7 +862,7 @@ fn build_first_level()
 Progresses to the next level and draw it on screen
 
 depends on: level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state
 */
 fn build_next_level()
     disable_rendering()
@@ -867,7 +873,7 @@ fn build_next_level()
 /**
 Redraws the current level from zero
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state
 */
 fn rebuild_level()
     disable_rendering()
@@ -878,7 +884,7 @@ fn rebuild_level()
 /**
 Runs actions for when the player dies
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state
 */
 fn die()
     rebuild_level()
@@ -906,7 +912,7 @@ fn get_block_coord() Coord
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
 depends on: level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, level_state
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state, level_state
 */
 fn check_destination_tile()
     Coord coords = get_current_tile()
@@ -988,7 +994,7 @@ fn check_for_blocks()
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
 depends on: pads, level_state, level_data
-effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
+effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, buffer_index, level_state
 */
 fn move_puffle()
     if level_state.puffle.timer == 0
@@ -1184,19 +1190,19 @@ fn get_tile_block_palette(U topleft_x, U top_left_y) U
 /**
 Advances the melting animation of tiles being melted
 
-depends on: melting_tiles, buffer_index
-effect: update melting_tiles, buffers, buffer_index
+depends on: level_state, buffer_index
+effect: update level_state, buffers, buffer_index
 */
 fn advance_melt_animation()
     for U i = 0; i < MELT_TILE_FRAMES; i += 1
-        if melting_tiles[i].x != 0 && melting_tiles[i].timer < MELTING_ANIM_LENGTH
-            melting_tiles[i].timer += 1
+        if level_state.melting.tiles[i].x != 0 && level_state.melting.tiles[i].timer < MELTING_ANIM_LENGTH
+            level_state.melting.tiles[i].timer += 1
             // advances every two frames
-            if (melting_tiles[i].timer & 1) == 0
-                if melting_tiles[i].timer == MELTING_ANIM_LENGTH
-                    add_tile_change_buffer(melting_tiles[i].x, melting_tiles[i].y, 'C')
+            if (level_state.melting.tiles[i].timer & 1) == 0
+                if level_state.melting.tiles[i].timer == MELTING_ANIM_LENGTH
+                    add_tile_change_buffer(level_state.melting.tiles[i].x, level_state.melting.tiles[i].y, 'C')
                 else
-                    add_tile_change_buffer(melting_tiles[i].x, melting_tiles[i].y, 'M' + (melting_tiles[i].timer >> 1))
+                    add_tile_change_buffer(level_state.melting.tiles[i].x, level_state.melting.tiles[i].y, 'M' + (level_state.melting.tiles[i].timer >> 1))
 
 /**
 Advances the animation of the hidden area being revealed in level 19
