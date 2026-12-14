@@ -35,6 +35,14 @@ struct LevelData
     /** Spawn point of the level (grid coordinates) */
     Coord spawn
 
+struct Puffle
+    /** Pixel position */
+    Coord pos
+    /** Keep track of how many refreshes the puffle has been moving to the next tile */
+    U timer
+    /** If the puffle is moving (direction != 0), then it is the direction it is moving */
+    U direction
+
 /** Dynamic state of the game */
 struct LevelState
     /** a 16x15 flat grid where each coordinate is a tile of the current level */
@@ -42,6 +50,9 @@ struct LevelState
 
     /** Grid coordinate where the key is at. 0,0 if there's no key */
     Coord key_pos
+
+    /** State of the puffle */
+    Puffle puffle
 
 /** The number of frames the melting animation has */
 ct U MELT_TILE_FRAMES = 5
@@ -85,15 +96,6 @@ vars /game_vars
     /** Keep track of the state of the level */
     LevelState level_state
 
-// *** PUFFLE STATE ***
-    /** Pixel position of the puffle */
-    Coord puffle_pos
-
-    /** Keep track of how many refreshes the puffle has been moving to the next tile */
-    U movement_timer = 0
-    
-    /** If the puffle is moving (direction != 0), then it is the direction it is moving */
-    U movement_direction = 0
 
     /** Keep track if the puffle currently has a key */
     Bool has_key = false
@@ -487,18 +489,18 @@ data /levels
 /**
 Update state of the puffle
 
-depends on: movement_direction
-effect: update puffle_pos
+depends on: level_state
+effect: update level_state
 */
 fn move_puffle_sprite()
-    if movement_direction == 1
-        puffle_pos.y -= MOVEMENT_CONSTANT
-    else if movement_direction == 2
-        puffle_pos.y += MOVEMENT_CONSTANT
-    else if movement_direction == 3
-        puffle_pos.x -= MOVEMENT_CONSTANT
-    else if movement_direction == 4
-        puffle_pos.x += MOVEMENT_CONSTANT
+    if level_state.puffle.direction == 1
+        level_state.puffle.pos.y -= MOVEMENT_CONSTANT
+    else if level_state.puffle.direction == 2
+        level_state.puffle.pos.y += MOVEMENT_CONSTANT
+    else if level_state.puffle.direction == 3
+        level_state.puffle.pos.x -= MOVEMENT_CONSTANT
+    else if level_state.puffle.direction == 4
+        level_state.puffle.pos.x += MOVEMENT_CONSTANT
 
 /**
 Find coordinate adjacent to a coordinate
@@ -583,12 +585,12 @@ fn get_level_ptr(U level) CCC/levels
 /**
 Get coordinate the puffle is currently at
 
-depends on: puffle_pos
+depends on: level_state
 returns: grid coordinate of puffle
 */
 fn get_current_tile() Coord
-    U x = puffle_pos.x
-    U y = puffle_pos.y
+    U x = level_state.puffle.pos.x
+    U y = level_state.puffle.pos.y
     x >>= 4
     y >>= 4
     return Coord(x, y)
@@ -668,7 +670,7 @@ fn change_tile_and_update(U x, U y, U type)
 /**
 Melts the tile the puffle is at by one stage in the animation
 
-depends on: puffle_pos, level_state
+depends on: level_state
 effect: updates melting_tiles, level_state, buffers, buffer_index
 */
 fn melt_tile()
@@ -854,14 +856,14 @@ Sets up the first level
 effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported
 */
 fn build_first_level()
-    puffle_pos = Coord(224, 160)
+    level_state.puffle.pos = Coord(224, 160)
     load_level_into_memory(1, Coord(16, 16))
     load_level()
 
 /**
 Progresses to the next level and draw it on screen
 
-depends on: puffle_pos, level_data
+depends on: level_state, level_data
 effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported
 */
 fn build_next_level()
@@ -884,11 +886,11 @@ fn rebuild_level()
 /**
 Runs actions for when the player dies
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported, puffle_pos
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported
 */
 fn die()
     rebuild_level()
-    puffle_pos = Coord(U(level_data.spawn.x * TILE_LENGTH), U(level_data.spawn.y * TILE_LENGTH))
+    level_state.puffle.pos = Coord(U(level_data.spawn.x * TILE_LENGTH), U(level_data.spawn.y * TILE_LENGTH))
 
 
 /**
@@ -909,8 +911,8 @@ fn get_block_coord() Coord
 /**
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
-depends on: puffle_pos, block_pos, level_state, level_data, has_teleported
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported, puffle_pos
+depends on: block_pos, level_state, level_data, has_teleported
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported, level_state
 */
 fn check_destination_tile()
     Coord coords = get_current_tile()
@@ -926,7 +928,7 @@ fn check_destination_tile()
                 coords = teleporter2.pos
             else
                 coords = teleporter1.pos
-            puffle_pos = Coord(U(coords.x * TILE_LENGTH), U(coords.y * TILE_LENGTH))
+            level_state.puffle.pos = Coord(U(coords.x * TILE_LENGTH), U(coords.y * TILE_LENGTH))
             has_teleported = true
         if compare_coord(coords, level_state.key_pos)
             has_key = true
@@ -955,7 +957,7 @@ fn check_destination_tile()
 
 /**
 Check if the tile in a direction from the puffle is moveable into
-depends on: puffle_pos, level_state
+depends on: level_state
 direction: enum for the direction
 returns: if the target tile is moveable
 */
@@ -978,44 +980,44 @@ fn can_block_move(U direction) Bool
 /**
 Check if the puffle is running into a non-moving block
 
-depends on: block_pos, puffle_pos, movement_direction, level_state
+depends on: block_pos, level_state
 effect: update block_timer, block_direction
 */
 fn check_for_blocks()
     if block_timer == 0
-        Coord target = get_coord_in_direction(get_current_tile(), movement_direction)
+        Coord target = get_coord_in_direction(get_current_tile(), level_state.puffle.direction)
         if (compare_coord(target, get_coord_from_abs(block_pos)))
-            block_direction = movement_direction
+            block_direction = level_state.puffle.direction
             block_timer = 1
 
 /**
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
-depends on: movement_timer, movement_direction, pads, puffle_pos, block_pos, level_state, level_data, has_teleported
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported, puffle_pos, movement_direction, movement_timer, block_timer, block_direction
+depends on: pads, block_pos, level_state, level_data, has_teleported
+effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, has_key, block_pos, has_teleported, block_timer, block_direction
 */
 fn move_puffle()
-    if movement_timer == 0
+    if level_state.puffle.timer == 0
         check_destination_tile()
-        movement_direction = 0
+        level_state.puffle.direction = 0
         if ((pads[0].held & BUTTON_LEFT) && can_move_in_direction(DIRECTION_LEFT))
-            movement_direction = DIRECTION_LEFT
+            level_state.puffle.direction = DIRECTION_LEFT
         if ((pads[0].held & BUTTON_RIGHT) && can_move_in_direction(DIRECTION_RIGHT))
-            movement_direction = DIRECTION_RIGHT
+            level_state.puffle.direction = DIRECTION_RIGHT
         if ((pads[0].held & BUTTON_DOWN) && can_move_in_direction(DIRECTION_DOWN))
-            movement_direction = DIRECTION_DOWN
+            level_state.puffle.direction = DIRECTION_DOWN
         if ((pads[0].held & BUTTON_UP) && can_move_in_direction(DIRECTION_UP))
-            movement_direction = DIRECTION_UP
-        if movement_direction != 0
+            level_state.puffle.direction = DIRECTION_UP
+        if level_state.puffle.direction != 0
             melt_tile()
             check_for_blocks()
-            movement_timer = 1
+            level_state.puffle.timer = 1
             move_puffle_sprite()
     else
-        movement_timer += 1
+        level_state.puffle.timer += 1
         move_puffle_sprite()
-        if movement_timer >= 8
-            movement_timer = 0
+        if level_state.puffle.timer >= 8
+            level_state.puffle.timer = 0
 
 /**
 Progresses the movement of the block if it is moving
@@ -1115,7 +1117,7 @@ fn add_teleporter_sprite(U index, Teleporter tp, Bool is_left, Bool is_up) U
 /**
 Update all sprites of the game
 
-depends on: the OAM stack, teleporter1, teleporter2, puffle_pos
+depends on: the OAM stack, teleporter1, teleporter2, level_state
 effect: update the OAM, teleporter1, teleporter2
 */
 fn update_sprites()
@@ -1132,9 +1134,9 @@ fn update_sprites()
             is_left = j == 0
             is_up = k == 0
             // the puffle itself
-            i = add_sprite(i, puffle_pos.x, puffle_pos.y, is_left, is_up, 0, 64)
+            i = add_sprite(i, level_state.puffle.pos.x, level_state.puffle.pos.y, is_left, is_up, 0, 64)
             // the puffle eyes
-            i = add_sprite(i, puffle_pos.x, puffle_pos.y, is_left, is_up, 1, 66)
+            i = add_sprite(i, level_state.puffle.pos.x, level_state.puffle.pos.y, is_left, is_up, 1, 66)
             
             if (block_pos.x != 0)
                 // the block
