@@ -35,12 +35,13 @@ struct LevelData
     /** Spawn point of the level (grid coordinates) */
     Coord spawn
 
-struct Puffle
+/** Abstraction for an object that moves (puffle, block) */
+struct MoveableObject
     /** Pixel position */
     Coord pos
-    /** Keep track of how many refreshes the puffle has been moving to the next tile */
+    /** Movement timer (number of refreshes moving to next tile) */
     U timer
-    /** If the puffle is moving (direction != 0), then it is the direction it is moving */
+    /** Direction of current movement, if different from 0 */
     U direction
 
 /** Dynamic state of the game */
@@ -52,7 +53,10 @@ struct LevelState
     Coord key_pos
 
     /** State of the puffle */
-    Puffle puffle
+    MoveableObject puffle
+
+    /** State of the block */
+    MoveableObject block
 
     /** If player picked the key up */
     Bool has_key
@@ -101,16 +105,6 @@ vars /game_vars
 
     /** Keep track of the state of the level */
     LevelState level_state
-
-// *** BLOCK STATE
-    /** Keep track of how many refreshes the block has been moving to the next tile */
-    U block_timer = 0
-
-    /** If not 0, keeps track of the direction the block is currently moving */
-    U block_direction = 0
-
-    /** Current grid coordinate the block is at */
-    Coord block_pos = Coord(0, 0)
 
 // *** ANIMATION STATE ***
     /**
@@ -722,7 +716,7 @@ fn get_tile_index(U x, U y) U
 /**
 Load level data into the state
 
-effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos
+effect: update level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
 */
 fn load_level_into_memory(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
@@ -731,7 +725,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
     U tile
     U j
     U i
-    block_pos = Coord(0, 0)
+    level_state.block.pos = Coord(0, 0)
     level_state.key_pos = Coord(0, 0)
     teleporter1 = Teleporter(Coord(0, 0), 0)
     teleporter2 = Teleporter(Coord(0, 0), 0)
@@ -746,7 +740,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
         for j = 0; j < 16; j += 1
             tile = (level_data.ptr + U(i * 16))[j]
             if tile == 'Z' || tile == 'X'
-                block_pos = Coord(U(j * TILE_LENGTH), U(i * TILE_LENGTH))
+                level_state.block.pos = Coord(U(j * TILE_LENGTH), U(i * TILE_LENGTH))
                 if tile == 'Z'
                     tile = 'A'
                 else
@@ -820,7 +814,7 @@ fn palette_from_tile_at(U x, U y) U
 Load the level saved and initializes the game, drawing the level and initializing game state
 
 depends on: level_data, level_state
-effect: update PPU, level_state, block_pos
+effect: update PPU, level_state
 */
 fn load_level()
     ppu_reset_addr($2000)
@@ -851,7 +845,7 @@ fn load_level()
 /**
 Sets up the first level
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos
+effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index
 */
 fn build_first_level()
     level_state.puffle.pos = Coord(224, 160)
@@ -862,7 +856,7 @@ fn build_first_level()
 Progresses to the next level and draw it on screen
 
 depends on: level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
 */
 fn build_next_level()
     disable_rendering()
@@ -873,7 +867,7 @@ fn build_next_level()
 /**
 Redraws the current level from zero
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
 */
 fn rebuild_level()
     disable_rendering()
@@ -884,7 +878,7 @@ fn rebuild_level()
 /**
 Runs actions for when the player dies
 
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
 */
 fn die()
     rebuild_level()
@@ -902,15 +896,17 @@ fn get_coord_from_abs(Coord coord) Coord
 
 /**
 Get the grid coordinates for the block
+
+depends on: level_state
 */
 fn get_block_coord() Coord
-    return get_coord_from_abs(block_pos)
+    return get_coord_from_abs(level_state.block.pos)
 
 /**
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
-depends on: block_pos, level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos, level_state
+depends on: level_state, level_data
+effect: update PPU, level_data, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, level_state
 */
 fn check_destination_tile()
     Coord coords = get_current_tile()
@@ -968,31 +964,31 @@ fn can_move_in_direction(U direction) Bool
 
 /**
 Check if the tile in a direction from the block is moveable into
-depends on: block_pos, level_state
+depends on: level_state
 direction: enum for the direction
 returns: if the target tile is moveable
 */
 fn can_block_move(U direction) Bool
-    return is_tile_moveable(tile_at_coord(get_coord_in_direction(get_coord_from_abs(block_pos), direction)))
+    return is_tile_moveable(tile_at_coord(get_coord_in_direction(get_coord_from_abs(level_state.block.pos), direction)))
 
 /**
 Check if the puffle is running into a non-moving block
 
-depends on: block_pos, level_state
-effect: update block_timer, block_direction
+depends on: level_state
+effect: update level_state
 */
 fn check_for_blocks()
-    if block_timer == 0
+    if level_state.block.timer == 0
         Coord target = get_coord_in_direction(get_current_tile(), level_state.puffle.direction)
-        if (compare_coord(target, get_coord_from_abs(block_pos)))
-            block_direction = level_state.puffle.direction
-            block_timer = 1
+        if (compare_coord(target, get_coord_from_abs(level_state.block.pos)))
+            level_state.block.direction = level_state.puffle.direction
+            level_state.block.timer = 1
 
 /**
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
-depends on: pads, block_pos, level_state, level_data
-effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state, block_pos, block_timer, block_direction
+depends on: pads, level_state, level_data
+effect: update PPU, level_data, level_state, teleporter1, teleporter2, hidden_path_stage, hidden_path_timer, melting_tiles, buffer_index, level_state
 */
 fn move_puffle()
     if level_state.puffle.timer == 0
@@ -1020,26 +1016,26 @@ fn move_puffle()
 /**
 Progresses the movement of the block if it is moving
 
-depends on: block_timer, teleporter1, teleporter2, level_state
-effect: update block_timer, block_pos
+depends on: teleporter1, teleporter2, level_state
+effect: update level_State
 */
 fn move_block()
-    if block_timer > 0
-        if block_timer == 7
+    if level_state.block.timer > 0
+        if level_state.block.timer == 7
             Coord block_coord = get_block_coord()
             if !level_state.has_teleported && (tile_at(block_coord.x, block_coord.y) == 'T')
                 if compare_coord(teleporter1.pos, block_coord)
                     block_coord = teleporter2.pos
                 else
                     block_coord = teleporter1.pos
-                block_pos = Coord(U(block_coord.x * TILE_LENGTH), U(block_coord.y * TILE_LENGTH))
-            if can_block_move(block_direction)
-                block_timer = 1
+                level_state.block.pos = Coord(U(block_coord.x * TILE_LENGTH), U(block_coord.y * TILE_LENGTH))
+            if can_block_move(level_state.block.direction)
+                level_state.block.timer = 1
             else
-                block_timer = 0
+                level_state.block.timer = 0
                 return
         U movement_amount
-        switch block_timer
+        switch level_state.block.timer
             case 1
                 movement_amount = 3
                 break
@@ -1059,15 +1055,15 @@ fn move_block()
                 movement_amount = 3
                 break
         
-        if block_direction == 1
-            block_pos.y -= movement_amount
-        else if block_direction == 2
-            block_pos.y += movement_amount
-        else if block_direction == 3
-            block_pos.x -= movement_amount
-        else if block_direction == 4
-            block_pos.x += movement_amount
-        block_timer += 1
+        if level_state.block.direction == 1
+            level_state.block.pos.y -= movement_amount
+        else if level_state.block.direction == 2
+            level_state.block.pos.y += movement_amount
+        else if level_state.block.direction == 3
+            level_state.block.pos.x -= movement_amount
+        else if level_state.block.direction == 4
+            level_state.block.pos.x += movement_amount
+        level_state.block.timer += 1
         
 
 /**
@@ -1136,10 +1132,10 @@ fn update_sprites()
             // the puffle eyes
             i = add_sprite(i, level_state.puffle.pos.x, level_state.puffle.pos.y, is_left, is_up, 1, 66)
             
-            if (block_pos.x != 0)
+            if (level_state.block.pos.x != 0)
                 // the block
                 
-                i = add_sprite(i, block_pos.x, block_pos.y, is_left, is_up, 2, 68)
+                i = add_sprite(i, level_state.block.pos.x, level_state.block.pos.y, is_left, is_up, 2, 68)
             
             if (level_state.key_pos.x != 0)
                 i = add_sprite(i, U(level_state.key_pos.x * TILE_LENGTH), U(level_state.key_pos.y * TILE_LENGTH), is_left, is_up, 3, 70)
