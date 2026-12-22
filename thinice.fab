@@ -724,14 +724,20 @@ fn get_tile_index(U x, U y) U
     return x + U(y * 16)
 
 /**
-Load level data into the state
-
-effect: update level_data, buffers, level_state
+effect: update level_data
 */
-fn load_level_into_memory(U level, Coord spawn_point)
+fn update_level_data(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
     level_data.number = level
     level_data.spawn = spawn_point
+
+/**
+Load level data into a fresh state
+
+depends on: level_data
+effect: update buffers, level_state
+*/
+fn reset_level_state()
     U tile
     U j
     U i
@@ -744,6 +750,7 @@ fn load_level_into_memory(U level, Coord spawn_point)
     level_state.melting.index = 0
     level_state.hidden_path.stage = 0
     level_state.hidden_path.timer = 0
+    level_state.puffle.pos = Coord(U(level_data.spawn.x * TILE_LENGTH), U(level_data.spawn.y * TILE_LENGTH))
     for i = 0; i < MELT_TILE_FRAMES; i += 1
         level_state.melting.tiles[i] = AnimatedTile(0, 0, 0)
     buffers.index = 0
@@ -822,12 +829,12 @@ fn palette_from_tile_at(U x, U y) U
     return (@tile_palettes) [tile_at(x, y)]
 
 /**
-Load the level saved and initializes the game, drawing the level and initializing game state
+Draw the entire level tiles on state
 
-depends on: level_data, level_state
-effect: update PPU, level_state
+depends on: level_state
+effect: update PPU
 */
-fn load_level()
+fn draw_level()
     ppu_reset_addr($2000)
     U i = 0
     U j = 0
@@ -859,9 +866,9 @@ Sets up the first level
 effect: update PPU, level_data, level_state, buffers
 */
 fn build_first_level()
-    level_state.puffle.pos = Coord(224, 160)
-    load_level_into_memory(1, Coord(16, 16))
-    load_level()
+    update_level_data(1, Coord(14, 10))
+    reset_level_state()
+    draw_level()
 
 /**
 Progresses to the next level and draw it on screen
@@ -871,29 +878,31 @@ effect: update PPU, level_data, buffers, level_state
 */
 fn build_next_level()
     disable_rendering()
-    load_level_into_memory(level_data.number + 1, get_current_tile())
-    load_level()
+    update_level_data(level_data.number + 1, get_current_tile())
+    reset_level_state()
+    draw_level()
     enable_rendering()
 
 /**
 Redraws the current level from zero
 
-effect: update PPU, level_data, buffers, level_state
+depends on: level_data
+effect: update PPU, buffers, level_state
 */
 fn rebuild_level()
     disable_rendering()
-    load_level_into_memory(level_data.number, level_data.spawn)
-    load_level()
+    reset_level_state()
+    draw_level()
     enable_rendering()
 
 /**
 Runs actions for when the player dies
 
-effect: update PPU, level_data, buffers, level_state
+depends on: level_data
+effect: update PPU, buffers, level_state
 */
 fn die()
     rebuild_level()
-    level_state.puffle.pos = Coord(U(level_data.spawn.x * TILE_LENGTH), U(level_data.spawn.y * TILE_LENGTH))
 
 
 /**
