@@ -1156,18 +1156,6 @@ fn update_sprites()
     hide_oam(i)
 
 /**
-Get the tile type at a given pixel position
-
-depends on: level_state
-pos: pixel position
-returns: the tile type
-*/
-fn tile_at_abs(Coord pos) U
-    pos.x >>= 4
-    pos.y >>= 4
-    return tile_at_coord(pos)
-
-/**
 Find the PPU attribute used on a byte of a collection of 2x2 tile
 
 depends on: level_state
