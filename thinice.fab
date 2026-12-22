@@ -37,7 +37,7 @@ struct LevelData
 
 /** Abstraction for an object that moves (puffle, block) */
 struct MoveableObject
-    /** Pixel position */
+    /** Grid position */
     Coord pos
     /** Movement timer (number of refreshes moving to next tile) */
     U timer
@@ -512,20 +512,32 @@ data /levels
         U(0)
 
 /**
-Update state of the puffle
-
-depends on: level_state
-effect: update level_state
+Update moveable object position based on its movement 
+obj: object that is to be moved
+returns: object with updated position
 */
-fn move_puffle_state()
-    if level_state.puffle.direction == DIRECTION_UP
-        level_state.puffle.pos.y -= MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == DIRECTION_DOWN
-        level_state.puffle.pos.y += MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == DIRECTION_LEFT
-        level_state.puffle.pos.x -= MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == DIRECTION_RIGHT
-        level_state.puffle.pos.x += MOVEMENT_CONSTANT
+fn move_obj(MoveableObject obj) MoveableObject
+    if (obj.direction != 0)
+        obj.pos = get_coord_in_direction(obj.pos, obj.direction)
+    return obj
+
+/**
+Move a coordinate in a direction
+coord: original coordinate to move
+direction: enum for the orthogonal direction it is moving
+amount: how far in the coordinate system to move
+returns: new coordinate
+*/
+fn add_to_direction(Coord coord, U direction, U amount) Coord
+    if direction == DIRECTION_UP
+        return Coord(coord.x, coord.y - amount)
+    if direction == DIRECTION_DOWN
+        return Coord(coord.x, coord.y + amount)
+    if direction == DIRECTION_LEFT
+        return Coord(coord.x - amount, coord.y)
+    if direction == DIRECTION_RIGHT
+        return Coord(coord.x + amount, coord.y)
+    return coord
 
 /**
 Find coordinate adjacent to a coordinate
@@ -535,14 +547,8 @@ direction: direction pointing to adjacent tile
 returns: target coordinate
 */
 fn get_coord_in_direction(Coord coord, U direction) Coord
-    if direction == DIRECTION_UP
-        return Coord(coord.x, coord.y - 1)
-    if direction == DIRECTION_DOWN
-        return Coord(coord.x, coord.y + 1)
-    if direction == DIRECTION_LEFT
-        return Coord(coord.x - 1, coord.y)
-    if direction == DIRECTION_RIGHT
-        return Coord(coord.x + 1, coord.y)
+    return add_to_direction(coord, direction, 1)
+
 
 /**
 Check if a tile type is moveable (if the puffle can walk through it)
@@ -606,19 +612,6 @@ fn get_level_ptr(U level) CCC/levels
             return @level18
         case 19
             return @level19
-
-/**
-Get coordinate the puffle is currently at
-
-depends on: level_state
-returns: grid coordinate of puffle
-*/
-fn get_current_tile() Coord
-    U x = level_state.puffle.pos.x
-    U y = level_state.puffle.pos.y
-    x >>= 4
-    y >>= 4
-    return Coord(x, y)
 
 /**
 Change the type of a tile in the level state at a given coordinate
@@ -686,14 +679,13 @@ depends on: level_state
 effect: updates level_state, buffers
 */
 fn melt_tile()
-    Coord coords = get_current_tile()
-    U tile = tile_at_coord(coords)
+    U tile = tile_at_coord(level_state.puffle.pos)
 
     if tile != 'H' && tile != 'T' && tile != 'S' && tile != 'J'
         U new_tile = 0
         // ice -> water
         if (tile == 'A')
-            level_state.melting.tiles[level_state.melting.index] = AnimatedTile(coords, 0)
+            level_state.melting.tiles[level_state.melting.index] = AnimatedTile(level_state.puffle.pos, 0)
             level_state.melting.index += 1
             if level_state.melting.index >= MELT_TILE_FRAMES
                 level_state.melting.index = 0
@@ -702,7 +694,7 @@ fn melt_tile()
         else if (tile == 'F')
             new_tile = 'A'
 
-        change_tile_and_update(coords, new_tile)
+        change_tile_and_update(level_state.puffle.pos, new_tile)
 
 /**
 Disable rendering to avoid artifacts
@@ -759,7 +751,7 @@ fn reset_level_state()
     level_state.melting.index = 0
     level_state.hidden_path.stage = 0
     level_state.hidden_path.timer = 0
-    level_state.puffle.pos = Coord(U(level_data.spawn.x * TILE_LENGTH), U(level_data.spawn.y * TILE_LENGTH))
+    level_state.puffle.pos = level_data.spawn
     for i = 0; i < MELT_TILE_FRAMES; i += 1
         level_state.melting.tiles[i] = AnimatedTile(Coord(0, 0), 0)
     buffers.index = 0
@@ -928,7 +920,7 @@ effect: update PPU, level_data, buffers, level_state
 */
 fn build_next_level()
     disable_rendering()
-    update_level_data(level_data.number + 1, get_current_tile())
+    update_level_data(level_data.number + 1, level_state.puffle.pos)
     reset_level_state()
     draw_level()
     enable_rendering()
@@ -979,29 +971,27 @@ depends on: level_state, level_data
 effect: update PPU, level_data, buffers, level_state, level_state
 */
 fn check_destination_tile()
-    Coord coords = get_current_tile()
     Coord block_coord = get_block_coord()
-    U tile = tile_at_coord(coords)
+    U tile = tile_at_coord(level_state.puffle.pos)
     if tile == 'D'
         build_next_level()        
     else
         if tile == 'S'
             level_state.hidden_path.stage = 1
         if !level_state.has_teleported && tile == 'T'
-            if compare_coord(level_state.tp1.pos, coords)
-                coords = level_state.tp2.pos
+            if compare_coord(level_state.tp1.pos, level_state.puffle.pos)
+                level_state.puffle.pos = level_state.tp2.pos
             else
-                coords = level_state.tp1.pos
-            level_state.puffle.pos = Coord(U(coords.x * TILE_LENGTH), U(coords.y * TILE_LENGTH))
+                level_state.puffle.pos = level_state.tp1.pos
             level_state.has_teleported = true
-        if compare_coord(coords, level_state.key_pos)
+        if compare_coord(level_state.puffle.pos, level_state.key_pos)
             level_state.has_key = true
             level_state.key_pos = Coord(0, 0)
         Coord neighbor
         U neighbor_tile
         Bool can_move = false
         for U i = 1; i < 5; i += 1
-            neighbor = get_coord_in_direction(coords, i)
+            neighbor = get_coord_in_direction(level_state.puffle.pos, i)
             if compare_coord(block_coord, neighbor)
                 if can_block_move(i)
                     can_move = true
@@ -1026,7 +1016,7 @@ direction: enum for the direction
 returns: if the target tile is moveable
 */
 fn can_move_in_direction(U direction) Bool
-    Coord target_coord = get_coord_in_direction(get_current_tile(), direction)
+    Coord target_coord = get_coord_in_direction(level_state.puffle.pos, direction)
     if (compare_coord(target_coord, get_block_coord()))
         return can_block_move(direction)
     else
@@ -1049,7 +1039,7 @@ effect: update level_state
 */
 fn check_for_blocks()
     if level_state.block.timer == 0
-        Coord target = get_coord_in_direction(get_current_tile(), level_state.puffle.direction)
+        Coord target = get_coord_in_direction(level_state.puffle.pos, level_state.puffle.direction)
         if (compare_coord(target, get_coord_from_abs(level_state.block.pos)))
             level_state.block.direction = level_state.puffle.direction
             level_state.block.timer = 1
@@ -1076,11 +1066,10 @@ fn advance_puffle_movement()
             melt_tile()
             check_for_blocks()
             level_state.puffle.timer = 1
-            move_puffle_state()
     else
         level_state.puffle.timer += 1
-        move_puffle_state()
         if level_state.puffle.timer >= 8
+            level_state.puffle = move_obj(level_state.puffle)
             level_state.puffle.timer = 0
 
 /**
@@ -1179,6 +1168,18 @@ fn add_teleporter_sprite(U index, Teleporter tp, Bool is_left, Bool is_up) U
     return add_sprite(index, U(tp.pos.x * TILE_LENGTH), U(tp.pos.y * TILE_LENGTH), is_left, is_up, 1, 72 + U((tp.timer >> TP_TIMER_POWER) * 2))
 
 /**
+Find the pixel position of a given moveable object
+obj: moveable object
+returns: pixel position
+*/
+fn get_object_position(MoveableObject obj) Coord
+    Coord base = Coord(U(TILE_LENGTH * obj.pos.x), U(TILE_LENGTH * obj.pos.y))
+    if (obj.direction == 0)
+        return base
+    
+    return add_to_direction(base, obj.direction, U(obj.timer * MOVEMENT_CONSTANT))
+
+/**
 Update all sprites of the game
 
 depends on: the OAM stack, level_state
@@ -1193,14 +1194,16 @@ fn update_sprites()
     Bool is_left
     Bool is_up
     
+    Coord puffle_pixels = get_object_position(level_state.puffle)
+    
     for ; k < 2; k += 1
         for j = 0; j < 2; j += 1
             is_left = j == 0
             is_up = k == 0
             // the puffle itself
-            i = add_sprite(i, level_state.puffle.pos.x, level_state.puffle.pos.y, is_left, is_up, 0, 64)
+            i = add_sprite(i, puffle_pixels.x, puffle_pixels.y, is_left, is_up, 0, 64)
             // the puffle eyes
-            i = add_sprite(i, level_state.puffle.pos.x, level_state.puffle.pos.y, is_left, is_up, 1, 66)
+            i = add_sprite(i, puffle_pixels.x, puffle_pixels.y, is_left, is_up, 1, 66)
             
             if (level_state.block.pos.x != 0)
                 // the block
