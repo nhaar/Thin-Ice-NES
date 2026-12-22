@@ -604,18 +604,7 @@ type: type of the tile
 effect: update level_state
 */
 fn update_tile_in_level(Coord coord, U type)
-    level_state.grid[get_tile_index(coord.x, coord.y)] = type
-
-/**
-Get the tile type at a given grid coordinate in the current level
-
-depends on: level_state
-x: grid X coordinate
-y: grid Y coordinate
-returns: the tile type in that coordinate
-*/
-fn tile_at(U x, U y) U
-    return level_state.grid[get_tile_index(x, y)]
+    level_state.grid[get_tile_index(coord)] = type
 
 /**
 Get the tile type at a given grid coordinate in the current level
@@ -625,7 +614,7 @@ coord: the grid coordinate
 returns: the tile type in that coordinate
 */
 fn tile_at_coord(Coord coord) U
-    return tile_at(coord.x, coord.y)
+    return level_state.grid[get_tile_index(coord)]
 
 /**
 Adds a PPU buffer to redraw a tile on screen
@@ -651,7 +640,7 @@ fn add_tile_change_buffer(Coord cord, U type)
 
     buffers.array[buffers.index + 4] = PPUBuffer(
         $23C0 + UU(topleft_x >> 1) + UU((topleft_y >> 1) * 8),
-        get_tile_block_palette(topleft_x, topleft_y)
+        get_tile_block_palette(Coord(topleft_x, topleft_y))
     )
     buffers.index += 5
 
@@ -712,12 +701,11 @@ fn enable_rendering()
 /**
 Get the index in the flat grind to access a given grid coordinate
 
-x: the X grid coordinate
-y: the Y grid coordinate
+cord: the grid coordinate
 returns: index in the flat grid
 */
-fn get_tile_index(U x, U y) U
-    return x + U(y * 16)
+fn get_tile_index(Coord cord) U
+    return cord.x + U(cord.y * 16)
 
 /**
 effect: update level_data
@@ -772,7 +760,7 @@ fn reset_level_state()
                     level_state.tp1.pos = Coord(j, i)
                 else
                     level_state.tp2.pos = Coord(j, i)
-            level_state.grid[get_tile_index(j ,i)] = tile
+            level_state.grid[get_tile_index(Coord(j ,i))] = tile
 
 /**
 Write the top part of a tile of a given type, into the address that is available
@@ -817,12 +805,11 @@ fn get_ppu_attribute(U topleft, U topright, U bottomleft, U bottomright) U
 
 /**
 Returns the color palette used by a tile in a coordinate
-x: X grid coordinate
-y: Y grid coordinate
+cord: Grid coordinate
 returns: color palette
 */
-fn palette_from_tile_at(U x, U y) U
-    return (@tile_palettes) [tile_at(x, y)]
+fn palette_from_tile_at(Coord cord) U
+    return (@tile_palettes) [tile_at_coord(cord)]
 
 /**
 Draw the entire level tiles on state
@@ -838,20 +825,20 @@ fn draw_level()
 
     for i = 0; i < 15; i += 1
         for j = 0; j < 16; j += 1
-            type = tile_at(j, i)
+            type = tile_at_coord(Coord(j, i))
             ppu_write_upper_tile(type)
         for j = 0; j < 16; j += 1
-            type = tile_at(j, i)
+            type = tile_at_coord(Coord(j, i))
             ppu_write_lower_tile(type)
 
     for i = 0; i < 15; i += 2
         for j = 0; j < 16; j += 2
-            {PPUDATA}(get_tile_block_palette(j, i))
+            {PPUDATA}(get_tile_block_palette(Coord(j, i)))
             
     for j = 0; j < 16; j += 2
         {PPUDATA}(get_ppu_attribute(
-            palette_from_tile_at(j, 16),
-            palette_from_tile_at(j + 1, 16),
+            palette_from_tile_at(Coord(j, 16)),
+            palette_from_tile_at(Coord(j + 1, 16)),
             0,
             0 
         ))
@@ -927,7 +914,7 @@ effect: update PPU, level_data, buffers, level_state, level_state
 fn check_destination_tile()
     Coord coords = get_current_tile()
     Coord block_coord = get_block_coord()
-    U tile = tile_at(coords.x, coords.y)
+    U tile = tile_at_coord(coords)
     if tile == 'D'
         build_next_level()        
     else
@@ -1039,7 +1026,7 @@ fn advance_block_movement()
     if level_state.block.timer > 0
         if level_state.block.timer == 7
             Coord block_coord = get_block_coord()
-            if !level_state.has_teleported && (tile_at(block_coord.x, block_coord.y) == 'T')
+            if !level_state.has_teleported && (tile_at_coord(block_coord) == 'T')
                 if compare_coord(level_state.tp1.pos, block_coord)
                     block_coord = level_state.tp2.pos
                 else
@@ -1172,29 +1159,27 @@ fn update_sprites()
 Get the tile type at a given pixel position
 
 depends on: level_state
-x: X pixel position
-y: Y pixel position
+pos: pixel position
 returns: the tile type
 */
-fn tile_at_abs(U x, U y) U
-    x >>= 4
-    y >>= 4
-    return tile_at(x, y)
+fn tile_at_abs(Coord pos) U
+    pos.x >>= 4
+    pos.y >>= 4
+    return tile_at_coord(pos)
 
 /**
 Find the PPU attribute used on a byte of a collection of 2x2 tile
 
 depends on: level_state
-topleft_x: the X grid coordinate of the top left tile
-top_left_y: the Y grid coordinate of the top left tile
+topleft: grid coordinate of the top left tile
 returns: the PPU attribute
 */
-fn get_tile_block_palette(U topleft_x, U top_left_y) U
+fn get_tile_block_palette(Coord topleft) U
     return get_ppu_attribute(
-        palette_from_tile_at(topleft_x, top_left_y),
-        palette_from_tile_at(topleft_x + 1, top_left_y),
-        palette_from_tile_at(topleft_x, top_left_y + 1),
-        palette_from_tile_at(topleft_x + 1, top_left_y + 1) 
+        palette_from_tile_at(topleft),
+        palette_from_tile_at(Coord(topleft.x + 1, topleft.y)),
+        palette_from_tile_at(Coord(topleft.x, topleft.y + 1)),
+        palette_from_tile_at(Coord(topleft.x + 1, topleft.y + 1)) 
     )
 
 /**
