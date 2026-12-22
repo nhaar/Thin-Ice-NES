@@ -493,14 +493,14 @@ Update state of the puffle
 depends on: level_state
 effect: update level_state
 */
-fn move_puffle_sprite()
-    if level_state.puffle.direction == 1
+fn move_puffle_state()
+    if level_state.puffle.direction == DIRECTION_UP
         level_state.puffle.pos.y -= MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == 2
+    else if level_state.puffle.direction == DIRECTION_DOWN
         level_state.puffle.pos.y += MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == 3
+    else if level_state.puffle.direction == DIRECTION_LEFT
         level_state.puffle.pos.x -= MOVEMENT_CONSTANT
-    else if level_state.puffle.direction == 4
+    else if level_state.puffle.direction == DIRECTION_RIGHT
         level_state.puffle.pos.x += MOVEMENT_CONSTANT
 
 /**
@@ -1008,7 +1008,7 @@ Progresses the movement of the puffle, if it is moving, or attempts to move it
 depends on: pads, level_state, level_data
 effect: update PPU, level_data, level_state, buffers, level_state
 */
-fn move_puffle()
+fn advance_puffle_movement()
     if level_state.puffle.timer == 0
         check_destination_tile()
         level_state.puffle.direction = 0
@@ -1024,10 +1024,10 @@ fn move_puffle()
             melt_tile()
             check_for_blocks()
             level_state.puffle.timer = 1
-            move_puffle_sprite()
+            move_puffle_state()
     else
         level_state.puffle.timer += 1
-        move_puffle_sprite()
+        move_puffle_state()
         if level_state.puffle.timer >= 8
             level_state.puffle.timer = 0
 
@@ -1037,7 +1037,7 @@ Progresses the movement of the block if it is moving
 depends on: level_state
 effect: update level_state
 */
-fn move_block()
+fn advance_block_movement()
     if level_state.block.timer > 0
         if level_state.block.timer == 7
             Coord block_coord = get_block_coord()
@@ -1322,8 +1322,8 @@ mode main()
     while true
         advance_melt_animation()
         update_pads()
-        move_puffle()
-        move_block()
+        advance_puffle_movement()
+        advance_block_movement()
         update_sprites()
         advance_hidden_area_animation()
         nmi
