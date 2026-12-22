@@ -631,19 +631,18 @@ fn tile_at_coord(Coord coord) U
 Adds a PPU buffer to redraw a tile on screen
 
 depends on: buffers
-x: the grid coordinate of the tile
-y: the grid coordinate of the tile
+cord: Grid coordinate of the tile
 type: the type the tile will be drawn as
 effect: update buffers
 */
-fn add_tile_change_buffer(U x, U y, U type)
-    UU base_addr = $2000 + UU(x * 2 + y * 64)
+fn add_tile_change_buffer(Coord cord, U type)
+    UU base_addr = $2000 + UU(cord.x * 2 + cord.y * 64)
 
     U quotient = type >> 3
     U remainder = type & 7
     U index = U(quotient * 16) + remainder
-    U topleft_x = x - (x & 1)
-    U topleft_y = y - (y & 1)
+    U topleft_x = cord.x - (cord.x & 1)
+    U topleft_y = cord.y - (cord.y & 1)
 
     buffers.array[buffers.index] = PPUBuffer(base_addr, U(index * 2))
     buffers.array[buffers.index + 1] = PPUBuffer(0, U(index * 2) + 1)
@@ -659,14 +658,13 @@ fn add_tile_change_buffer(U x, U y, U type)
 /**
 Change the type of a tile and stage its redraw
 
-x: the grid coordinate of the tile
-y: the grid coordinate of the tile
+cord: Grid coordinate of the tile
 type: the type the tile will be changed to
 effect: update buffers, level_state
 */
-fn change_tile_and_update(U x, U y, U type)
-    update_tile_in_level(Coord(x, y), type)
-    add_tile_change_buffer(x, y, type)
+fn change_tile_and_update(Coord cord, U type)
+    update_tile_in_level(cord, type)
+    add_tile_change_buffer(cord, type)
 
 /**
 Melts the tile the puffle is at by one stage in the animation
@@ -676,7 +674,7 @@ effect: updates level_state, buffers
 */
 fn melt_tile()
     Coord coords = get_current_tile()
-    U tile = tile_at(coords.x, coords.y)
+    U tile = tile_at_coord(coords)
 
     if tile != 'H' && tile != 'T' && tile != 'S' && tile != 'J'
         U new_tile = 0
@@ -691,7 +689,7 @@ fn melt_tile()
         else if (tile == 'F')
             new_tile = 'A'
 
-        change_tile_and_update(coords.x, coords.y, new_tile)
+        change_tile_and_update(coords, new_tile)
 
 /**
 Disable rendering to avoid artifacts
@@ -959,7 +957,7 @@ fn check_destination_tile()
                 if neighbor_tile == 'L'
                     if level_state.has_key
                         can_move = true
-                        change_tile_and_update(neighbor.x, neighbor.y, 'A')
+                        change_tile_and_update(neighbor, 'A')
                         break
 
                 else if is_tile_moveable(neighbor_tile)
@@ -1212,9 +1210,9 @@ fn advance_melt_animation()
             // advances every two frames
             if (level_state.melting.tiles[i].timer & 1) == 0
                 if level_state.melting.tiles[i].timer == MELTING_ANIM_LENGTH
-                    add_tile_change_buffer(level_state.melting.tiles[i].pos.x, level_state.melting.tiles[i].pos.y, 'C')
+                    add_tile_change_buffer(level_state.melting.tiles[i].pos, 'C')
                 else
-                    add_tile_change_buffer(level_state.melting.tiles[i].pos.x, level_state.melting.tiles[i].pos.y, 'M' + (level_state.melting.tiles[i].timer >> 1))
+                    add_tile_change_buffer(level_state.melting.tiles[i].pos, 'M' + (level_state.melting.tiles[i].timer >> 1))
 
 /**
 Advances the animation of the hidden area being revealed in level 19
@@ -1227,22 +1225,22 @@ fn advance_hidden_area_animation()
         return
     if level_state.hidden_path.timer == 0
         if level_state.hidden_path.stage == 1
-            change_tile_and_update(14, 12, 'A')
+            change_tile_and_update(Coord(14, 12), 'A')
             update_tile_in_level(Coord(13, 11), 'B')
         else if level_state.hidden_path.stage == 2
-            change_tile_and_update(14, 11, 'A')
+            change_tile_and_update(Coord(14, 11), 'A')
         else if level_state.hidden_path.stage == 3
-            change_tile_and_update(14, 10, 'A')
+            change_tile_and_update(Coord(14, 10), 'A')
         else if level_state.hidden_path.stage == 4
-            change_tile_and_update(13, 10, 'A')
+            change_tile_and_update(Coord(13, 10), 'A')
         else if level_state.hidden_path.stage == 5
-            change_tile_and_update(12, 10, 'A')
+            change_tile_and_update(Coord(12, 10), 'A')
         else if level_state.hidden_path.stage == 42
-            change_tile_and_update(10, 3, 'A')
+            change_tile_and_update(Coord(10, 3), 'A')
         else if level_state.hidden_path.stage < 42
             U animation_step = level_state.hidden_path.stage - 6
             U animation_tile = animation_step & 3
-            change_tile_and_update(14 - animation_tile, 9 - (animation_step >> 2), 'A')
+            change_tile_and_update(Coord(14 - animation_tile, 9 - (animation_step >> 2)), 'A')
     level_state.hidden_path.timer += 1
     if level_state.hidden_path.timer == 2
         level_state.hidden_path.stage += 1
