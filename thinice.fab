@@ -28,7 +28,7 @@ struct Teleporter
 struct LevelData
     /** Pointer to the first part of the level (15x16 left side of the level) */
     CCC/levels ptr
-    /** Pointer to the second part of the level (15x3 right side of the level)
+    /** Pointer to the second part of the level (15x3 right side of the level) */
     CCC/levels ptr2
     /** Level number */
     U number
@@ -136,6 +136,12 @@ ct U TP_TIMER_POWER = 3
 
 /** Length in refreshes for the period of the teleporter idle animation  */
 ct U TP_TIMER_LENGTH = 32
+
+ct U BOARD_WIDTH = 19
+ct U BOARD_HEIGHT = 15
+ct U SCREEN_WIDTH = 16
+ct U SCREEN_HEIGHT = 15
+ct U X_SCREEN_2_CUTOFF = BOARD_WIDTH - SCREEN_WIDTH
 
 vars /game_vars
     /** Keep track of current level data */
@@ -723,7 +729,7 @@ cord: the grid coordinate
 returns: index in the flat grid
 */
 fn get_tile_index(Coord cord) UU
-    return UU(cord.x) + UU(cord.y * 19)
+    return UU(cord.x) + UU(cord.y * BOARD_WIDTH)
 
 /**
 effect: update level_data
@@ -832,7 +838,21 @@ cord: Grid coordinate
 returns: color palette
 */
 fn palette_from_tile_at(Coord cord) U
+    if (cord.x >= BOARD_WIDTH)
+        return 0
     return (@tile_palettes) [tile_at_coord(cord)]
+
+/** Helper function that finds the tile type based on the j,i indexes of second iteration
+j: iteration index
+i: iteration index
+returns: tile type to be used
+*/
+fn get_second_part_type(U j, U i) U
+    if j >= X_SCREEN_2_CUTOFF
+        return 'E'
+    else
+        return tile_at_coord(Coord(SCREEN_WIDTH + j - 1, i))
+
 
 /**
 Draw the entire level tiles on state
@@ -846,25 +866,49 @@ fn draw_level()
     U j = 0
     U type = 0
 
-    for i = 0; i < 15; i += 1
-        for j = 0; j < 16; j += 1
+    // first screen
+    for i = 0; i < SCREEN_HEIGHT; i += 1
+        for j = 0; j < SCREEN_WIDTH; j += 1
             type = tile_at_coord(Coord(j, i))
             ppu_write_upper_tile(type)
-        for j = 0; j < 16; j += 1
+        for j = 0; j < SCREEN_WIDTH; j += 1
             type = tile_at_coord(Coord(j, i))
             ppu_write_lower_tile(type)
 
-    for i = 0; i < 15; i += 2
-        for j = 0; j < 16; j += 2
+    for i = 0; i < SCREEN_HEIGHT; i += 2
+        for j = 0; j < SCREEN_WIDTH; j += 2
             {PPUDATA}(get_tile_block_palette(Coord(j, i)))
             
-    for j = 0; j < 16; j += 2
+    for j = 0; j < SCREEN_WIDTH; j += 2
         {PPUDATA}(get_ppu_attribute(
-            palette_from_tile_at(Coord(j, 16)),
-            palette_from_tile_at(Coord(j + 1, 16)),
+            palette_from_tile_at(Coord(j, SCREEN_HEIGHT - 1)),
+            palette_from_tile_at(Coord(j + 1, SCREEN_HEIGHT - 1)),
             0,
             0 
         ))
+
+    // second screen
+    ppu_reset_addr($2400)
+    for i = 0; i < SCREEN_HEIGHT; i += 1
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = get_second_part_type(j, i)
+            ppu_write_upper_tile(type)
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = get_second_part_type(j, i)
+            ppu_write_lower_tile(type)
+
+    for i = 0; i < SCREEN_HEIGHT; i += 2
+        for j = 0; j < SCREEN_WIDTH; j += 2
+            {PPUDATA}(get_tile_block_palette(Coord(j + SCREEN_WIDTH - 1, i)))
+            
+    // todo: figure out why it breaks the top left part
+    // for j = 0; j < SCREEN_WIDTH; j += 2
+    //     {PPUDATA}(get_ppu_attribute(
+    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1)),
+    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH, SCREEN_HEIGHT - 1)),
+    //         0,
+    //         0 
+    //     ))
 
 /**
 Sets up the first level
