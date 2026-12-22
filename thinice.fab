@@ -19,9 +19,9 @@ struct Coord
     U x
     U y
 
-/** Information of a teleporter's state */
+/** Information of a teleporter's state, if it exists */
 struct Teleporter
-    /** Grid position of teleporter */
+    /** Grid position of teleporter, is (0,0) if it doesn't exist */
     Coord pos
     /** Times the number of refreshes in current animation cycle */
     U timer
@@ -98,6 +98,12 @@ struct LevelState
     /** State of hidden path animation */
     HiddenPath hidden_path
 
+    /** State of teleporter 1 */
+    Teleporter tp1
+
+    /** State of teleporter 2 */
+    Teleporter tp2
+
 /** The number of frames the melting animation has */
 ct U MELT_TILE_FRAMES = 5
 
@@ -132,24 +138,15 @@ ct U TP_TIMER_POWER = 3
 ct U TP_TIMER_LENGTH = 32
 
 vars /game_vars
-
-// *** LEVEL STATE ***
     /** Keep track of current level data */
     LevelData level_data
 
     /** Keep track of the state of the level */
     LevelState level_state
 
-// *** ANIMATION STATE ***
     /** Buffer for updating tiles */
     BufferTracker buffers
 
-/// *** TELEPORTER STATE ***
-    /** If the coordinate is not (0,0), the information of the first teleporter */
-    Teleporter teleporter1 = Teleporter(Coord(0, 0), 0)
-
-    /** If the coordinate is not (0,0), the information of the second teleporter */
-    Teleporter teleporter2 = Teleporter(Coord(0, 0), 0)
 
 // a = ice
 // b = wall
@@ -729,7 +726,7 @@ fn get_tile_index(U x, U y) U
 /**
 Load level data into the state
 
-effect: update level_data, teleporter1, teleporter2, buffers, level_state
+effect: update level_data, buffers, level_state
 */
 fn load_level_into_memory(U level, Coord spawn_point)
     level_data.ptr = get_level_ptr(level)
@@ -740,8 +737,8 @@ fn load_level_into_memory(U level, Coord spawn_point)
     U i
     level_state.block.pos = Coord(0, 0)
     level_state.key_pos = Coord(0, 0)
-    teleporter1 = Teleporter(Coord(0, 0), 0)
-    teleporter2 = Teleporter(Coord(0, 0), 0)
+    level_state.tp1 = Teleporter(Coord(0, 0), 0)
+    level_state.tp2 = Teleporter(Coord(0, 0), 0)
     level_state.has_key = false
     level_state.has_teleported = false
     level_state.melting.index = 0
@@ -768,10 +765,10 @@ fn load_level_into_memory(U level, Coord spawn_point)
                 else
                     tile = 'F'
             else if tile == 'T'
-                if teleporter1.pos.x == 0
-                    teleporter1.pos = Coord(j, i)
+                if level_state.tp1.pos.x == 0
+                    level_state.tp1.pos = Coord(j, i)
                 else
-                    teleporter2.pos = Coord(j, i)
+                    level_state.tp2.pos = Coord(j, i)
             level_state.grid[get_tile_index(j ,i)] = tile
 
 /**
@@ -859,7 +856,7 @@ fn load_level()
 /**
 Sets up the first level
 
-effect: update PPU, level_data, level_state, teleporter1, teleporter2, buffers
+effect: update PPU, level_data, level_state, buffers
 */
 fn build_first_level()
     level_state.puffle.pos = Coord(224, 160)
@@ -870,7 +867,7 @@ fn build_first_level()
 Progresses to the next level and draw it on screen
 
 depends on: level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, buffers, level_state
+effect: update PPU, level_data, buffers, level_state
 */
 fn build_next_level()
     disable_rendering()
@@ -881,7 +878,7 @@ fn build_next_level()
 /**
 Redraws the current level from zero
 
-effect: update PPU, level_data, teleporter1, teleporter2, buffers, level_state
+effect: update PPU, level_data, buffers, level_state
 */
 fn rebuild_level()
     disable_rendering()
@@ -892,7 +889,7 @@ fn rebuild_level()
 /**
 Runs actions for when the player dies
 
-effect: update PPU, level_data, teleporter1, teleporter2, buffers, level_state
+effect: update PPU, level_data, buffers, level_state
 */
 fn die()
     rebuild_level()
@@ -920,7 +917,7 @@ fn get_block_coord() Coord
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
 depends on: level_state, level_data
-effect: update PPU, level_data, teleporter1, teleporter2, buffers, level_state, level_state
+effect: update PPU, level_data, buffers, level_state, level_state
 */
 fn check_destination_tile()
     Coord coords = get_current_tile()
@@ -932,10 +929,10 @@ fn check_destination_tile()
         if tile == 'S'
             level_state.hidden_path.stage = 1
         if !level_state.has_teleported && tile == 'T'
-            if compare_coord(teleporter1.pos, coords)
-                coords = teleporter2.pos
+            if compare_coord(level_state.tp1.pos, coords)
+                coords = level_state.tp2.pos
             else
-                coords = teleporter1.pos
+                coords = level_state.tp1.pos
             level_state.puffle.pos = Coord(U(coords.x * TILE_LENGTH), U(coords.y * TILE_LENGTH))
             level_state.has_teleported = true
         if compare_coord(coords, level_state.key_pos)
@@ -1002,7 +999,7 @@ fn check_for_blocks()
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
 depends on: pads, level_state, level_data
-effect: update PPU, level_data, level_state, teleporter1, teleporter2, buffers, level_state
+effect: update PPU, level_data, level_state, buffers, level_state
 */
 fn move_puffle()
     if level_state.puffle.timer == 0
@@ -1030,18 +1027,18 @@ fn move_puffle()
 /**
 Progresses the movement of the block if it is moving
 
-depends on: teleporter1, teleporter2, level_state
-effect: update level_State
+depends on: level_state
+effect: update level_state
 */
 fn move_block()
     if level_state.block.timer > 0
         if level_state.block.timer == 7
             Coord block_coord = get_block_coord()
             if !level_state.has_teleported && (tile_at(block_coord.x, block_coord.y) == 'T')
-                if compare_coord(teleporter1.pos, block_coord)
-                    block_coord = teleporter2.pos
+                if compare_coord(level_state.tp1.pos, block_coord)
+                    block_coord = level_state.tp2.pos
                 else
-                    block_coord = teleporter1.pos
+                    block_coord = level_state.tp1.pos
                 level_state.block.pos = Coord(U(block_coord.x * TILE_LENGTH), U(block_coord.y * TILE_LENGTH))
             if can_block_move(level_state.block.direction)
                 level_state.block.timer = 1
@@ -1125,8 +1122,8 @@ fn add_teleporter_sprite(U index, Teleporter tp, Bool is_left, Bool is_up) U
 /**
 Update all sprites of the game
 
-depends on: the OAM stack, teleporter1, teleporter2, level_state
-effect: update the OAM, teleporter1, teleporter2
+depends on: the OAM stack, level_state
+effect: update the OAM, level_state
 */
 fn update_sprites()
     U i = 0
@@ -1153,16 +1150,16 @@ fn update_sprites()
             
             if (level_state.key_pos.x != 0)
                 i = add_sprite(i, U(level_state.key_pos.x * TILE_LENGTH), U(level_state.key_pos.y * TILE_LENGTH), is_left, is_up, 3, 70)
-            if (teleporter1.pos.x != 0 && !level_state.has_teleported)
-                U spr = 72 + U((teleporter1.timer >> TP_TIMER_POWER) * 2)
-                i = add_teleporter_sprite(i, teleporter1, is_left, is_up)
-                i = add_teleporter_sprite(i, teleporter2, is_left, is_up)
-    teleporter1.timer += 1
-    if teleporter1.timer == TP_TIMER_LENGTH
-        teleporter1.timer = 0
-    teleporter2.timer += 1
-    if teleporter2.timer == TP_TIMER_LENGTH
-        teleporter2.timer = 0
+            if (level_state.tp1.pos.x != 0 && !level_state.has_teleported)
+                U spr = 72 + U((level_state.tp1.timer >> TP_TIMER_POWER) * 2)
+                i = add_teleporter_sprite(i, level_state.tp1, is_left, is_up)
+                i = add_teleporter_sprite(i, level_state.tp2, is_left, is_up)
+    level_state.tp1.timer += 1
+    if level_state.tp1.timer == TP_TIMER_LENGTH
+        level_state.tp1.timer = 0
+    level_state.tp2.timer += 1
+    if level_state.tp2.timer == TP_TIMER_LENGTH
+        level_state.tp2.timer = 0
 
     hide_oam(i)
 
