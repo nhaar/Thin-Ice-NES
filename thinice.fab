@@ -138,7 +138,7 @@ ct U TP_TIMER_POWER = 3
 ct U TP_TIMER_LENGTH = 32
 
 ct U BOARD_WIDTH = 19
-ct BOARD_MIDDLE = 9
+ct U BOARD_MIDDLE = 9
 ct U BOARD_HEIGHT = 15
 ct U SCREEN_WIDTH = 16
 ct U SCREEN_HEIGHT = 15
@@ -980,7 +980,12 @@ type: the type the tile will be drawn as
 effect: update buffers
 */
 fn add_tile_change_buffer(Coord cord, U type)
-    UU base_addr = $2000 + UU(cord.x * 2 + cord.y * 64)
+    UU base_addr = $2000
+    if (cord.x >= SCREEN_WIDTH)
+        cord.x -= SCREEN_WIDTH
+        base_addr = $2400
+
+    base_addr += UU(cord.x * 2 + cord.y * 64)
 
     U quotient = type >> 3
     U remainder = type & 7
