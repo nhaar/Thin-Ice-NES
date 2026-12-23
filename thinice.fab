@@ -1478,7 +1478,8 @@ returns: the OAM stack index available
 effect: update the OAM
 */
 fn add_teleporter_sprite(U index, Teleporter tp, Bool is_left, Bool is_up) U
-    return add_sprite(index, U(tp.pos.x * TILE_LENGTH), U(tp.pos.y * TILE_LENGTH), is_left, is_up, 1, 72 + U((tp.timer >> TP_TIMER_POWER) * 2))
+    Coord pos = grid_to_pixel(tp.pos)
+    return add_sprite(index, pos.x, pos.y, is_left, is_up, 1, 72 + U((tp.timer >> TP_TIMER_POWER) * 2))
 
 /**
 cord: grid coordinate
@@ -1578,8 +1579,11 @@ fn update_sprites()
                 i = add_sprite(i, key_pixels.x, key_pixels.y, is_left, is_up, 3, 70)
             if (level_state.tp1.pos.x != 0 && !level_state.has_teleported)
                 U spr = 72 + U((level_state.tp1.timer >> TP_TIMER_POWER) * 2)
-                i = add_teleporter_sprite(i, level_state.tp1, is_left, is_up)
-                i = add_teleporter_sprite(i, level_state.tp2, is_left, is_up)
+
+                if (is_on_screen(level_state.tp1.pos.x))
+                    i = add_teleporter_sprite(i, level_state.tp1, is_left, is_up)
+                if (is_on_screen(level_state.tp2.pos.x))
+                    i = add_teleporter_sprite(i, level_state.tp2, is_left, is_up)
     level_state.tp1.timer += 1
     if level_state.tp1.timer == TP_TIMER_LENGTH
         level_state.tp1.timer = 0
