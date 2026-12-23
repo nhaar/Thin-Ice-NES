@@ -138,10 +138,17 @@ ct U TP_TIMER_POWER = 3
 ct U TP_TIMER_LENGTH = 32
 
 ct U BOARD_WIDTH = 19
+ct BOARD_MIDDLE = 9
 ct U BOARD_HEIGHT = 15
 ct U SCREEN_WIDTH = 16
 ct U SCREEN_HEIGHT = 15
 ct U X_SCREEN_2_CUTOFF = BOARD_WIDTH - SCREEN_WIDTH
+
+// scrolls range from both ends of the game board
+/** Minimum amount of scroll allowed (X-axis) */
+ct U MIN_SCROLL = 0
+/** Maximum amount of scroll allowed (X-axis) */
+ct U MAX_SCROLL = U(TILE_LENGTH * 3)
 
 vars /game_vars
     /** Keep track of current level data */
@@ -153,6 +160,8 @@ vars /game_vars
     /** Buffer for updating tiles */
     BufferTracker buffers
 
+    /** Current horizontal offset of the scrolling */
+    U scroll
 
 // a = ice
 // b = wall
@@ -1084,12 +1093,12 @@ fn reset_level_state()
     for i = 0; i < MELT_TILE_FRAMES; i += 1
         level_state.melting.tiles[i] = AnimatedTile(Coord(0, 0), 0)
     buffers.index = 0
-    for i = 0; i < 15; i += 1
-        for j = 0; j < 19; j += 1
-            if j < 16
-                tile = (level_data.ptr + U(i * 16))[j]
+    for i = 0; i < BOARD_HEIGHT; i += 1
+        for j = 0; j < BOARD_WIDTH; j += 1
+            if j < SCREEN_WIDTH
+                tile = (level_data.ptr + U(i * SCREEN_WIDTH))[j]
             else
-                tile = (level_data.ptr2 + U(i * 3))[j - 16]
+                tile = (level_data.ptr2 + U(i * X_SCREEN_2_CUTOFF))[j - SCREEN_WIDTH]
             
             if tile == 'Z' || tile == 'X'
                 level_state.block.pos = Coord(j, i)
@@ -1172,7 +1181,7 @@ fn get_second_part_type(U j, U i) U
     if j >= X_SCREEN_2_CUTOFF
         return 'E'
     else
-        return tile_at_coord(Coord(SCREEN_WIDTH + j - 1, i))
+        return tile_at_coord(Coord(SCREEN_WIDTH + j, i))
 
 
 /**
@@ -1355,6 +1364,21 @@ fn check_for_blocks()
             level_state.block.timer = 1
 
 /**
+Update scrolling when moving the puffle
+
+depends on: level_state
+effect: update scroll
+*/
+fn move_scrolling()
+    // scrolling is done when the puffle is moving in a direction past the center of the board
+
+    if (level_state.puffle.direction == DIRECTION_RIGHT && level_state.puffle.pos.x > BOARD_MIDDLE && scroll < MAX_SCROLL)
+        scroll += MOVEMENT_CONSTANT
+
+    else if (level_state.puffle.direction == DIRECTION_LEFT && level_state.puffle.pos.x < BOARD_MIDDLE && scroll > MIN_SCROLL)
+        scroll -= MOVEMENT_CONSTANT
+
+/**
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
 depends on: pads, level_state, level_data
@@ -1377,6 +1401,7 @@ fn advance_puffle_movement()
             check_for_blocks()
             level_state.puffle.timer = 1
     else
+        move_scrolling()
         level_state.puffle.timer += 1
         if level_state.puffle.timer >= 8
             level_state.puffle = move_obj(level_state.puffle)
@@ -1452,14 +1477,14 @@ fn add_teleporter_sprite(U index, Teleporter tp, Bool is_left, Bool is_up) U
 
 /**
 Get the pixel position of the puffle
-depends on: level_state
+depends on: level_state, scroll
 returns: pixel position
 */
 fn get_puffle_position() Coord
-    Coord base = Coord(U(TILE_LENGTH * level_state.puffle.pos.x), U(TILE_LENGTH * level_state.puffle.pos.y))
+    Coord base = Coord(U(TILE_LENGTH * level_state.puffle.pos.x) - scroll, U(TILE_LENGTH * level_state.puffle.pos.y))
     if (level_state.puffle.direction == 0)
         return base
-    
+
     return add_to_direction(base, level_state.puffle.direction, U(level_state.puffle.timer * MOVEMENT_CONSTANT))
 
 /**
@@ -1512,7 +1537,7 @@ fn update_sprites()
     Coord puffle_pixels = get_puffle_position()
     Coord block_pixels = get_block_position()
 
-    
+
     for ; k < 2; k += 1
         for j = 0; j < 2; j += 1
             is_left = j == 0
@@ -1621,7 +1646,7 @@ nmi main_nmi()
         buffers.index = 0
     ppu_upload_oam_poll_pads(0)
     {PPUMASK}(PPUMASK_ON | PPUMASK_NO_CLIP)
-    ppu_reset_scroll(0, 0)
+    ppu_reset_scroll(scroll, 0)
     puf.process(PUF_DEFAULT)
 
 /**
