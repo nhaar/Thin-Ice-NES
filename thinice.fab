@@ -1253,6 +1253,7 @@ effect: update PPU, level_data, level_state, buffers
 fn build_first_level()
     update_level_data(1, Coord(14, 10))
     reset_level_state()
+    update_scroll()
     draw_level()
 
 /**
@@ -1369,19 +1370,27 @@ fn check_for_blocks()
             level_state.block.timer = 1
 
 /**
-Update scrolling when moving the puffle
+Updates the state of scrolling to match the state of the puffle
 
 depends on: level_state
 effect: update scroll
 */
-fn move_scrolling()
-    // scrolling is done when the puffle is moving in a direction past the center of the board
+fn update_scroll()
+    // setting scrolling around the center tiles of the board
+    U tiles = 0
+    if (level_state.puffle.pos.x == 9)
+        tiles = 1
+    else if level_state.puffle.pos.x == 10
+        tiles = 2
+    else if level_state.puffle.pos.x >= 11
+        tiles = 3
 
-    if (level_state.puffle.direction == DIRECTION_RIGHT && level_state.puffle.pos.x > BOARD_MIDDLE && scroll < MAX_SCROLL)
-        scroll += MOVEMENT_CONSTANT
+    scroll = U(tiles * TILE_LENGTH)
+    if (level_state.puffle.direction == DIRECTION_RIGHT && level_state.puffle.pos.x >= 8 && tiles < 3)
+        scroll += U(level_state.puffle.timer * MOVEMENT_CONSTANT)
 
-    else if (level_state.puffle.direction == DIRECTION_LEFT && level_state.puffle.pos.x < BOARD_MIDDLE && scroll > MIN_SCROLL)
-        scroll -= MOVEMENT_CONSTANT
+    if (level_state.puffle.direction == DIRECTION_LEFT && level_state.puffle.pos.x <= 11 && tiles > 0)
+        scroll -= U(level_state.puffle.timer * MOVEMENT_CONSTANT)
 
 /**
 Progresses the movement of the puffle, if it is moving, or attempts to move it
@@ -1406,11 +1415,11 @@ fn advance_puffle_movement()
             check_for_blocks()
             level_state.puffle.timer = 1
     else
-        move_scrolling()
         level_state.puffle.timer += 1
         if level_state.puffle.timer >= 8
             level_state.puffle = move_obj(level_state.puffle)
             level_state.puffle.timer = 0
+    update_scroll()
 
 /**
 Progresses the movement of the block if it is moving
