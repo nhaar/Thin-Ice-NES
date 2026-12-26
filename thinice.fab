@@ -150,6 +150,36 @@ ct U MIN_SCROLL = 0
 /** Maximum amount of scroll allowed (X-axis) */
 ct U MAX_SCROLL = U(TILE_LENGTH * 3)
 
+/** Row the thin ice title starts drawing */
+ct U TITLE_ROW = 10
+/** Number of rows the thin ice title spans */
+ct U TITLE_HEIGHT = 4
+
+/** Number of tiles on the NES screen width */
+ct U REAL_SCREEN_W = 32
+
+/** Number of tiles on the NES screen height */
+ct U REAL_SCREEN_H = 30
+
+/** first tile in the chr that represents the title */
+ct U TITLE_START_TILE = 100
+
+/** Number of tiles the title spans in the chr horizontally */
+ct U TITLE_WIDTH = 12
+
+/** CHR tile with a blank texture */
+ct U BLANK_TILE = 96
+
+// CHR tiles for letters
+ct U P_TILE = 160
+ct U R_TILE = 161
+ct U E_TILE = 162
+ct U S_TILE = 163
+ct U A_TILE = 164
+ct U N_TILE = 165
+ct U Y_TILE = 166
+ct U K_TILE = 167
+
 vars /game_vars
     /** Keep track of current level data */
     LevelData level_data
@@ -1728,13 +1758,93 @@ fn load_game_palette()
     $30)
     ppu_upload_palette()
 
+/**
+Draws the title screen
+
+effect: update VRAM
+*/
+fn draw_title_screen()
+    U i
+    U j
+    U k
+    ppu_reset_addr($2000)
+    for i = 0; i < TITLE_ROW; i += 1
+        for j = 0; j < REAL_SCREEN_W; j += 1
+            {PPUDATA}(BLANK_TILE)
+    
+    ct U TITLE_PADDING = 10
+    for k = 0; k < TITLE_HEIGHT; k += 1
+        for i = 0; i < TITLE_PADDING; i += 1
+            {PPUDATA}(BLANK_TILE)
+        for i = 0; i < TITLE_WIDTH; i += 1
+            {PPUDATA}(TITLE_START_TILE + U(k*16) + i)
+        for i = 0; i < TITLE_PADDING; i += 1
+            {PPUDATA}(BLANK_TILE)
+
+
+    ct U PRESS_PAD_LEFT = 10
+    ct U PRESS_PAD_RIGHT = 9
+    for i = 0; i < PRESS_PAD_LEFT; i += 1
+        {PPUDATA}(BLANK_TILE)
+
+    {PPUDATA}(P_TILE)
+    {PPUDATA}(R_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(S_TILE)
+    {PPUDATA}(S_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(A_TILE)
+    {PPUDATA}(N_TILE)
+    {PPUDATA}(Y_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(K_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(Y_TILE)
+
+    for i = 0; i < PRESS_PAD_RIGHT; i += 1
+        {PPUDATA}(BLANK_TILE)
+
+    for i = TITLE_ROW + TITLE_HEIGHT + 1; i < REAL_SCREEN_H; i+= 1
+        for j = 0; j < REAL_SCREEN_W; j += 1
+            {PPUDATA}(BLANK_TILE)
+
+    for i = 0; i < 64; i += 1
+        {PPUDATA}(0)
+
+nmi menu_nmi()
+    ppu_upload_oam_poll_pads(0)
+    {PPUMASK}(PPUMASK_ON | PPUMASK_NO_CLIP)
+    ppu_reset_scroll(0, 0)
+    puf.process(PUF_DEFAULT)
+
+/**
+Starts the game when any key is pressed
+
+depends on: pads
+effect: update mode
+*/
+fn check_for_game_start()
+    if pads[0].held != 0
+        goto mode game() : preserves
+
+
 mode main()
-: nmi main_nmi
+: nmi menu_nmi
     load_game_sounds()
     load_game_palette()
+    draw_title_screen()
+    {PPUCTRL}(PPUCTRL_NMI_ON)
 
+    while true
+        update_pads()
+        check_for_game_start()
+        nmi
+
+mode game()
+: nmi main_nmi
+    disable_rendering()
     build_first_level()
-
+    enable_rendering()
     {PPUCTRL}(PPUCTRL_NMI_ON)
 
     while true
