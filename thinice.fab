@@ -213,6 +213,9 @@ vars /game_vars
     /** Current horizontal offset of the scrolling */
     U scroll
 
+    /** Number of levels solved in total */
+    U solved
+
 // a = ice
 // b = wall
 // c = water
@@ -1301,7 +1304,7 @@ Sets up the first level
 effect: update PPU, level_data, level_state, buffers
 */
 fn build_first_level()
-    update_level_data(18, Coord(14, 10))
+    update_level_data(1, Coord(14, 10))
     reset_level_state()
     update_scroll()
     draw_level()
@@ -1340,18 +1343,34 @@ effect: update PPU, buffers, level_state
 fn die()
     rebuild_level()
 
+/** Increments solved counter if the current level is solved
+
+depends on: level_state
+effect: update solved
+*/
+fn check_if_solved()
+    UU i
+    U tile
+    for i = 0; i < 285; i += 1
+        tile = level_state.grid{i}
+        if tile == 'A' || tile == 'F' || tile == 'L' || tile == 'J'
+            return
+    
+    solved += 1
+
 /**
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
 depends on: level_state, level_data
-effect: update mode, PPU, level_data, buffers, level_state, level_state
+effect: update mode, PPU, level_data, buffers, level_state, level_state, solved
 */
 fn check_destination_tile()
     U tile = tile_at_coord(level_state.puffle.pos)
     if tile == 'D'
         if level_data.number == 19
-            goto mode end(19, 256) : preserves
+            goto mode end(solved, 256) : preserves
         else
+            check_if_solved()
             build_next_level()
     else
         if tile == 'S'
@@ -1449,7 +1468,7 @@ fn update_scroll()
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
 depends on: pads, level_state, level_data
-effect: update mode, update PPU, level_data, level_state, buffers, level_state
+effect: update mode, update PPU, level_data, level_state, buffers, level_state, solved
 */
 fn advance_puffle_movement()
     if level_state.puffle.timer == 0
@@ -1841,6 +1860,9 @@ time: number of frames elapsed
 effect: update VRAM, OAM
 */
 fn draw_end_screen(U solved, UU time)
+    U solved_tenths = U((205 * solved) >> 11)
+    U solved_ones = solved - U(solved_tenths * 10)
+
     hide_oam(0)
     ppu_reset_addr($2000)
 
@@ -1867,8 +1889,8 @@ fn draw_end_screen(U solved, UU time)
     {PPUDATA}(L_TILE)
     {PPUDATA}(S_TILE)
     {PPUDATA}(BLANK_TILE)
-    {PPUDATA}(TILE_1)
-    {PPUDATA}(TILE_9)
+    {PPUDATA}(solved_tenths + TILE_0)
+    {PPUDATA}(solved_ones + TILE_0)
     for i = 0; i < 11; i+= 1
         {PPUDATA}(BLANK_TILE)
 
@@ -1940,6 +1962,8 @@ mode main()
 
 mode game()
 : nmi main_nmi
+    solved = 0
+
     disable_rendering()
     build_first_level()
     enable_rendering()
