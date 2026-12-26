@@ -104,6 +104,11 @@ struct LevelState
     /** State of teleporter 2 */
     Teleporter tp2
 
+/** Two digit decimal number */
+struct Digit
+    U ones
+    U tens
+
 /** The number of frames the melting animation has */
 ct U MELT_TILE_FRAMES = 5
 
@@ -186,6 +191,7 @@ ct U D_TILE = 170
 ct U T_TILE = 171
 ct U I_TILE = 172
 ct U M_TILE = 173
+ct U G_TILE = 174
 
 ct U TILE_0 = 176
 ct U TILE_1 = 177
@@ -199,6 +205,7 @@ ct U TILE_8 = 184
 ct U TILE_9 = 185
 ct U PERIOD_TILE = 186
 ct U COLON_TILE = 187
+ct U EXCLAMATION_TILE = 175
 
 vars /game_vars
     /** Keep track of current level data */
@@ -215,6 +222,9 @@ vars /game_vars
 
     /** Number of levels solved in total */
     U solved
+
+    /** Run time in refreshes (60 fps) */
+    UU time
 
 // a = ice
 // b = wall
@@ -1368,7 +1378,7 @@ fn check_destination_tile()
     U tile = tile_at_coord(level_state.puffle.pos)
     if tile == 'D'
         if level_data.number == 19
-            goto mode end(solved, 256) : preserves
+            goto mode end(solved, time) : preserves
         else
             check_if_solved()
             build_next_level()
@@ -1696,6 +1706,7 @@ depends on: level_state, buffers
 effect: update level_state, buffers
 */
 fn advance_melt_animation()
+: +inline
     for U i = 0; i < MELT_TILE_FRAMES; i += 1
         if level_state.melting.tiles[i].pos.x != 0 && level_state.melting.tiles[i].timer < MELTING_ANIM_LENGTH
             level_state.melting.tiles[i].timer += 1
@@ -1853,6 +1864,27 @@ fn draw_title_screen()
     for i = 0; i < 64; i += 1
         {PPUDATA}(0)
 
+/**
+x: 2 byte unsigned integer
+returns: decimal representation
+*/
+fn to_digit(UU x) Digit
+    UU x100 = UU((x * 5243) >> 19)
+    UU x1000 = UU((x100 * 6654) >> 16)
+    U rem = U(SSS(x) - x100 * 100)
+    U tenths = U((205 * rem) >> 11)
+    U ones = rem - U(tenths * 10)
+    return Digit(ones, tenths)
+
+/**
+x: 2 byte unsigned integer
+returns: number divided by 60 rounded down
+*/
+fn divide_60(UU x) UU
+    UU no_4 = x >> 2
+    ct UUU c = 273
+    return UU(UUU(no_4 * c) + UUU(no_4 >> 4) + c >> 12)
+
 
 /** Draws end screen with game information
 solved: number of levels solved
@@ -1860,8 +1892,7 @@ time: number of frames elapsed
 effect: update VRAM, OAM
 */
 fn draw_end_screen(U solved, UU time)
-    U solved_tenths = U((205 * solved) >> 11)
-    U solved_ones = solved - U(solved_tenths * 10)
+    Digit solved_digit = to_digit(UU(solved))
 
     hide_oam(0)
     ppu_reset_addr($2000)
@@ -1889,8 +1920,11 @@ fn draw_end_screen(U solved, UU time)
     {PPUDATA}(L_TILE)
     {PPUDATA}(S_TILE)
     {PPUDATA}(BLANK_TILE)
-    {PPUDATA}(solved_tenths + TILE_0)
-    {PPUDATA}(solved_ones + TILE_0)
+    if (solved_digit.tens == 0)
+        {PPUDATA}(BLANK_TILE)
+    else
+        {PPUDATA}(solved_digit.tens + TILE_0)
+    {PPUDATA}(solved_digit.ones + TILE_0)
     for i = 0; i < 11; i+= 1
         {PPUDATA}(BLANK_TILE)
 
@@ -1913,15 +1947,43 @@ fn draw_end_screen(U solved, UU time)
     {PPUDATA}(BLANK_TILE)
     {PPUDATA}(BLANK_TILE)
     {PPUDATA}(BLANK_TILE)
-    {PPUDATA}(TILE_1)
-    {PPUDATA}(COLON_TILE)
-    {PPUDATA}(TILE_2)
-    {PPUDATA}(TILE_0)
-    {PPUDATA}(PERIOD_TILE)
-    {PPUDATA}(TILE_8)
-    {PPUDATA}(TILE_3)
-    {PPUDATA}(TILE_3)
-    for i = 0; i < 5; i+= 1
+
+    Bool too_long = time == 65535
+    if too_long
+        {PPUDATA}(T_TILE)
+        {PPUDATA}(O_TILE)
+        {PPUDATA}(O_TILE)
+        {PPUDATA}(BLANK_TILE)
+        {PPUDATA}(L_TILE)
+        {PPUDATA}(O_TILE)
+        {PPUDATA}(N_TILE)
+        {PPUDATA}(G_TILE)
+        {PPUDATA}(EXCLAMATION_TILE)
+    else
+        UU seconds = divide_60(time)
+        UU minute = divide_60(seconds)
+        U frames = U( time - UU(seconds * 60) )
+        seconds = seconds - UU(minute * 60)
+
+        U ms1000 = U(divide_60(UU(frames * 10)))
+        UU rem100 = UU(frames) - UU(ms1000 * 6)
+        U ms100 = U(divide_60(UU(rem100 * 100)))
+        Digit second_digit = to_digit(seconds)
+        Digit minute_digit = to_digit(minute)
+        if (minute_digit.tens == 0)
+            {PPUDATA}(BLANK_TILE)
+        else
+            {PPUDATA}(minute_digit.tens + TILE_0)
+        {PPUDATA}(minute_digit.ones + TILE_0)
+        {PPUDATA}(COLON_TILE)
+        {PPUDATA}(second_digit.tens + TILE_0)
+        {PPUDATA}(second_digit.ones + TILE_0)
+        {PPUDATA}(PERIOD_TILE)
+        {PPUDATA}(ms1000 + TILE_0)
+        {PPUDATA}(ms100 + TILE_0)
+        {PPUDATA}(ms100 + TILE_0)
+
+    for i = 0; i < 4; i+= 1
         {PPUDATA}(BLANK_TILE)
 
     for i = 13; i < REAL_SCREEN_H; i+= 1
@@ -1930,6 +1992,16 @@ fn draw_end_screen(U solved, UU time)
 
     for i = 0; i < 64; i+=1
         {PPUDATA}(0)
+
+/**
+Increments the time by one refresh
+depends on: time
+effect: update time
+*/
+fn increment_time()
+: +inline
+    if time != 65535
+        time += 1
 
 nmi menu_nmi()
     ppu_upload_oam_poll_pads(0)
@@ -1963,6 +2035,7 @@ mode main()
 mode game()
 : nmi main_nmi
     solved = 0
+    time = 0
 
     disable_rendering()
     build_first_level()
@@ -1973,6 +2046,7 @@ mode game()
         advance_melt_animation()
         update_pads()
         advance_puffle_movement()
+        increment_time()
         advance_block_movement()
         update_sprites()
         advance_hidden_area_animation()
