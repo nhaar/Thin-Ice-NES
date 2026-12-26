@@ -179,6 +179,26 @@ ct U A_TILE = 164
 ct U N_TILE = 165
 ct U Y_TILE = 166
 ct U K_TILE = 167
+ct U L_TILE = 168
+ct U V_TILE = 169
+ct U O_TILE = 176
+ct U D_TILE = 170
+ct U T_TILE = 171
+ct U I_TILE = 172
+ct U M_TILE = 173
+
+ct U TILE_0 = 176
+ct U TILE_1 = 177
+ct U TILE_2 = 178
+ct U TILE_3 = 179
+ct U TILE_4 = 180
+ct U TILE_5 = 181
+ct U TILE_6 = 182
+ct U TILE_7 = 183
+ct U TILE_8 = 184
+ct U TILE_9 = 185
+ct U PERIOD_TILE = 186
+ct U COLON_TILE = 187
 
 vars /game_vars
     /** Keep track of current level data */
@@ -1281,7 +1301,7 @@ Sets up the first level
 effect: update PPU, level_data, level_state, buffers
 */
 fn build_first_level()
-    update_level_data(1, Coord(14, 10))
+    update_level_data(18, Coord(14, 10))
     reset_level_state()
     update_scroll()
     draw_level()
@@ -1324,12 +1344,15 @@ fn die()
 Check what is happening when the puffle arrives at the destination tile, and executes the action accordingly
 
 depends on: level_state, level_data
-effect: update PPU, level_data, buffers, level_state, level_state
+effect: update mode, PPU, level_data, buffers, level_state, level_state
 */
 fn check_destination_tile()
     U tile = tile_at_coord(level_state.puffle.pos)
     if tile == 'D'
-        build_next_level()        
+        if level_data.number == 19
+            goto mode end(19, 256) : preserves
+        else
+            build_next_level()
     else
         if tile == 'S'
             level_state.hidden_path.stage = 1
@@ -1426,7 +1449,7 @@ fn update_scroll()
 Progresses the movement of the puffle, if it is moving, or attempts to move it
 
 depends on: pads, level_state, level_data
-effect: update PPU, level_data, level_state, buffers, level_state
+effect: update mode, update PPU, level_data, level_state, buffers, level_state
 */
 fn advance_puffle_movement()
     if level_state.puffle.timer == 0
@@ -1811,6 +1834,81 @@ fn draw_title_screen()
     for i = 0; i < 64; i += 1
         {PPUDATA}(0)
 
+
+/** Draws end screen with game information
+solved: number of levels solved
+time: number of frames elapsed
+effect: update VRAM, OAM
+*/
+fn draw_end_screen(U solved, UU time)
+    hide_oam(0)
+    ppu_reset_addr($2000)
+
+    U i
+    U j
+
+    for i = 0; i < 10; i+= 1
+        for j = 0; j < REAL_SCREEN_W; j += 1
+            {PPUDATA}(BLANK_TILE)
+
+    for i = 0; i < 5; i+= 1
+        {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(S_TILE)
+    {PPUDATA}(O_TILE)
+    {PPUDATA}(L_TILE)
+    {PPUDATA}(V_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(D_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(L_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(V_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(L_TILE)
+    {PPUDATA}(S_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(TILE_1)
+    {PPUDATA}(TILE_9)
+    for i = 0; i < 11; i+= 1
+        {PPUDATA}(BLANK_TILE)
+
+    for j = 0; j < REAL_SCREEN_W; j += 1
+        {PPUDATA}(BLANK_TILE)
+
+    for i = 0; i < 5; i+= 1
+        {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(T_TILE)
+    {PPUDATA}(I_TILE)
+    {PPUDATA}(M_TILE)
+    {PPUDATA}(E_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(BLANK_TILE)
+    {PPUDATA}(TILE_1)
+    {PPUDATA}(COLON_TILE)
+    {PPUDATA}(TILE_2)
+    {PPUDATA}(TILE_0)
+    {PPUDATA}(PERIOD_TILE)
+    {PPUDATA}(TILE_8)
+    {PPUDATA}(TILE_3)
+    {PPUDATA}(TILE_3)
+    for i = 0; i < 5; i+= 1
+        {PPUDATA}(BLANK_TILE)
+
+    for i = 13; i < REAL_SCREEN_H; i+= 1
+        for j = 0; j < REAL_SCREEN_W; j += 1
+            {PPUDATA}(BLANK_TILE)
+
+    for i = 0; i < 64; i+=1
+        {PPUDATA}(0)
+
 nmi menu_nmi()
     ppu_upload_oam_poll_pads(0)
     {PPUMASK}(PPUMASK_ON | PPUMASK_NO_CLIP)
@@ -1854,6 +1952,15 @@ mode game()
         advance_block_movement()
         update_sprites()
         advance_hidden_area_animation()
+        nmi
+
+mode end(U solved, UU time)
+: nmi menu_nmi
+    disable_rendering()
+    draw_end_screen(solved, time)
+    enable_rendering()
+
+    while true
         nmi
 
 // LOADING EXTERNAL FILES IN GLOBAL SCOPE
