@@ -72,21 +72,6 @@ struct HiddenPath
     /** Timer of refreshes since last update in animation */
     U timer
 
-/** Store information on the transition animation between levels */
-struct TransitionAnimation
-    /** The value of the index of current of the next tile that needs to be drawn */
-    U index
-    /** The number of tiles in current */
-    U total_c
-    /** The number of tiles in the queue */
-    U total_q
-    /** Array of all tiles that will be drawn */
-    Coord[64] current
-    /** Array of tiles being queued to be drawn next cycle (BFS queue) */
-    Coord[64] queue
-    /** Each byte of this array represents 8 booleans, with the entire array being a bitmask for whether each given index tile has been visited in the current transition */
-    U[36] visited
-
 /** Dynamic state of the game */
 struct LevelState
     /** a 19x15 flat grid where each coordinate is a tile of the current level */
@@ -240,9 +225,6 @@ vars /game_vars
 
     /** Run time in refreshes (60 fps) */
     UU time
-
-    /** State of the transition animation */
-    TransitionAnimation transition
 
 // a = ice
 // b = wall
@@ -1270,95 +1252,9 @@ fn get_second_part_type(U j, U i) U
         return tile_at_coord(Coord(SCREEN_WIDTH + j, i))
 
 /**
-Set a tile coordinate as visited in the transition animation
-
-depends on: transition
-cord: grid-coordinate of tile
-effect: update transition
-*/
-fn add_visited(Coord cord)
-    UU index = get_tile_index(cord)
-    U target = U(index >> 3)
-    U rem = U(index - UU(target * 8))
-    transition.visited[target] = (transition.visited[target] | (U(1) << rem))
-
-/**
-Start the level transition animation
-
-depends on: level_state
-effect: update transition
-*/
-fn start_transition()
-    for U i = 0; i < 36; i+= 1
-        transition.visited[i] = 0
-    transition.index = 0
-    transition.total_c = 1
-    transition.total_q = 0
-    transition.current[0] = level_state.puffle.pos
-    add_visited(level_state.puffle.pos)
-
-
-/**
-Draw the entire level tiles on state
-
-depends on: level_state
-effect: update PPU
-*/
-fn draw_level()
-: +inline
-    ppu_reset_addr($2000)
-    U i = 0
-    U j = 0
-    U type = 0
-
-    // first screen
-    for i = 0; i < SCREEN_HEIGHT; i += 1
-        for j = 0; j < SCREEN_WIDTH; j += 1
-            type = tile_at_coord(Coord(j, i))
-            ppu_write_upper_tile(type)
-        for j = 0; j < SCREEN_WIDTH; j += 1
-            type = tile_at_coord(Coord(j, i))
-            ppu_write_lower_tile(type)
-
-    for i = 0; i < SCREEN_HEIGHT; i += 2
-        for j = 0; j < SCREEN_WIDTH; j += 2
-            {PPUDATA}(get_tile_block_palette(Coord(j, i)))
-            
-    for j = 0; j < SCREEN_WIDTH; j += 2
-        {PPUDATA}(get_ppu_attribute(
-            palette_from_tile_at(Coord(j, SCREEN_HEIGHT - 1)),
-            palette_from_tile_at(Coord(j + 1, SCREEN_HEIGHT - 1)),
-            0,
-            0 
-        ))
-
-    // second screen
-    ppu_reset_addr($2400)
-    for i = 0; i < SCREEN_HEIGHT; i += 1
-        for j = 0; j < SCREEN_WIDTH; j += 1
-            type = get_second_part_type(j, i)
-            ppu_write_upper_tile(type)
-        for j = 0; j < SCREEN_WIDTH; j += 1
-            type = get_second_part_type(j, i)
-            ppu_write_lower_tile(type)
-
-    for i = 0; i < SCREEN_HEIGHT; i += 2
-        for j = 0; j < SCREEN_WIDTH; j += 2
-            {PPUDATA}(get_tile_block_palette(Coord(j + SCREEN_WIDTH - 1, i)))
-            
-    // todo: figure out why it breaks the top left part
-    // for j = 0; j < SCREEN_WIDTH; j += 2
-    //     {PPUDATA}(get_ppu_attribute(
-    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1)),
-    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH, SCREEN_HEIGHT - 1)),
-    //         0,
-    //         0 
-    //     ))
-
-/**
 Sets up the first level
 
-effect: update level_data, level_state, buffers, transition
+effect: update level_data, level_state, buffers
 */
 fn build_first_level()
     update_level_data(1, Coord(14, 10))
@@ -1370,7 +1266,7 @@ fn build_first_level()
 Progresses to the next level and draw it on screen
 
 depends on: level_state, level_data
-effect: update transition, level_data, buffers, level_state
+effect: update level_data, buffers, level_state
 */
 fn build_next_level()
     update_level_data(level_data.number + 1, level_state.puffle.pos)
@@ -1381,7 +1277,7 @@ fn build_next_level()
 Redraws the current level from zero
 
 depends on: level_data
-effect: update transition, buffers, level_state
+effect: update buffers, level_state
 */
 fn rebuild_level()
     reset_level_state()
@@ -2035,57 +1931,6 @@ fn draw_end_screen(U solved, UU time)
 
     for i = 0; i < 64; i+=1
         {PPUDATA}(0)
-
-/**
-Check if the transition animation has done a tile
-
-depends on: transition
-cord: Grid coordinate of tile
-returns: if has visited
-effect: update transition
-*/
-fn has_visited(Coord cord) Bool
-    UU index = get_tile_index(cord)
-    U target = U(index >> 3)
-    U rem = U(index - UU(target * 8))
-    return (transition.visited[target] & (U(1) << rem)) != 0
-
-/**
-Advances the transition animation, queuing up new tiles
-
-depends on: transition
-effect: update transition, buffers
-*/
-fn advance_transition()
-: +inline
-    if transition.total_c == 0
-        return
-    
-    Coord c
-    Coord neighbor
-
-    for U i = 0; i < 4; i += 1
-        c = transition.current[transition.index]
-        for U d = 1; d < 5; d += 1
-            if d == DIRECTION_UP && c.y == 0 || d == DIRECTION_DOWN && c.y == BOARD_HEIGHT - 1 || d == DIRECTION_LEFT && c.x == 0 || d == DIRECTION_RIGHT && c.x == BOARD_WIDTH - 1
-                continue
-                
-            neighbor = get_coord_in_direction(c, d)
-            if !has_visited(neighbor)
-                transition.queue[transition.total_q] = neighbor
-                transition.total_q += 1
-                add_visited(neighbor)
-        add_tile_change_buffer(c, tile_at_coord(c))
-        transition.index += 1
-    
-        if transition.index == transition.total_c
-            transition.total_c = transition.total_q
-            transition.index = 0
-            for U j = 0; j < transition.total_q; j += 1
-                transition.current[j] = transition.queue[j]
-            transition.total_q = 0
-            if transition.total_c == 0
-                break
 
 /**
 Increments the time by one refresh

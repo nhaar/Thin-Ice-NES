@@ -1,0 +1,71 @@
+/**
+Does nothing for this implementation
+*/
+fn advance_transition()
+: +inline
+    return
+
+/**
+Draw the entire level tiles on state
+
+depends on: level_state
+effect: update PPU
+*/
+fn draw_level()
+: +inline
+    ppu_reset_addr($2000)
+    U i = 0
+    U j = 0
+    U type = 0
+
+    // first screen
+    for i = 0; i < SCREEN_HEIGHT; i += 1
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = tile_at_coord(Coord(j, i))
+            ppu_write_upper_tile(type)
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = tile_at_coord(Coord(j, i))
+            ppu_write_lower_tile(type)
+
+    for i = 0; i < SCREEN_HEIGHT; i += 2
+        for j = 0; j < SCREEN_WIDTH; j += 2
+            {PPUDATA}(get_tile_block_palette(Coord(j, i)))
+            
+    for j = 0; j < SCREEN_WIDTH; j += 2
+        {PPUDATA}(get_ppu_attribute(
+            palette_from_tile_at(Coord(j, SCREEN_HEIGHT - 1)),
+            palette_from_tile_at(Coord(j + 1, SCREEN_HEIGHT - 1)),
+            0,
+            0 
+        ))
+
+    // second screen
+    ppu_reset_addr($2400)
+    for i = 0; i < SCREEN_HEIGHT; i += 1
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = get_second_part_type(j, i)
+            ppu_write_upper_tile(type)
+        for j = 0; j < SCREEN_WIDTH; j += 1
+            type = get_second_part_type(j, i)
+            ppu_write_lower_tile(type)
+
+    for i = 0; i < SCREEN_HEIGHT; i += 2
+        for j = 0; j < SCREEN_WIDTH; j += 2
+            {PPUDATA}(get_tile_block_palette(Coord(j + SCREEN_WIDTH, i)))
+            
+    // todo: figure out why it breaks the top left part
+    // for j = 0; j < SCREEN_WIDTH; j += 2
+    //     {PPUDATA}(get_ppu_attribute(
+    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1)),
+    //         palette_from_tile_at(Coord(j + SCREEN_WIDTH, SCREEN_HEIGHT - 1)),
+    //         0,
+    //         0 
+    //     ))
+
+/**
+Runs the level transition
+*/
+fn start_transition()
+    disable_rendering()
+    draw_level()
+    enable_rendering()

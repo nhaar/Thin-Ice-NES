@@ -1,0 +1,97 @@
+/** Store information on the transition animation between levels */
+struct TransitionAnimation
+    /** The value of the index of current of the next tile that needs to be drawn */
+    U index
+    /** The number of tiles in current */
+    U total_c
+    /** The number of tiles in the queue */
+    U total_q
+    /** Array of all tiles that will be drawn */
+    Coord[64] current
+    /** Array of tiles being queued to be drawn next cycle (BFS queue) */
+    Coord[64] queue
+    /** Each byte of this array represents 8 booleans, with the entire array being a bitmask for whether each given index tile has been visited in the current transition */
+    U[36] visited
+
+vars /transition
+    /** State of the transition animation */
+    TransitionAnimation transition
+
+/**
+Set a tile coordinate as visited in the transition animation
+
+depends on: transition
+cord: grid-coordinate of tile
+effect: update transition
+*/
+fn add_visited(Coord cord)
+    UU index = get_tile_index(cord)
+    U target = U(index >> 3)
+    U rem = U(index - UU(target * 8))
+    transition.visited[target] = (transition.visited[target] | (U(1) << rem))
+
+/**
+Check if the transition animation has done a tile
+
+depends on: transition
+cord: Grid coordinate of tile
+returns: if has visited
+effect: update transition
+*/
+fn has_visited(Coord cord) Bool
+    UU index = get_tile_index(cord)
+    U target = U(index >> 3)
+    U rem = U(index - UU(target * 8))
+    return (transition.visited[target] & (U(1) << rem)) != 0
+
+/**
+Start the level transition animation
+
+depends on: level_state
+effect: update transition
+*/
+fn start_transition()
+    for U i = 0; i < 36; i+= 1
+        transition.visited[i] = 0
+    transition.index = 0
+    transition.total_c = 1
+    transition.total_q = 0
+    transition.current[0] = level_state.puffle.pos
+    add_visited(level_state.puffle.pos)
+
+/**
+Advances the transition animation, queuing up new tiles
+
+depends on: transition
+effect: update transition, buffers
+*/
+fn advance_transition()
+: +inline
+    if transition.total_c == 0
+        return
+    
+    Coord c
+    Coord neighbor
+
+    for U i = 0; i < 4; i += 1
+        c = transition.current[transition.index]
+        for U d = 1; d < 5; d += 1
+            if d == DIRECTION_UP && c.y == 0 || d == DIRECTION_DOWN && c.y == BOARD_HEIGHT - 1 || d == DIRECTION_LEFT && c.x == 0 || d == DIRECTION_RIGHT && c.x == BOARD_WIDTH - 1
+                continue
+                
+            neighbor = get_coord_in_direction(c, d)
+            if !has_visited(neighbor)
+                transition.queue[transition.total_q] = neighbor
+                transition.total_q += 1
+                add_visited(neighbor)
+        add_tile_change_buffer(c, tile_at_coord(c))
+        transition.index += 1
+    
+        if transition.index == transition.total_c
+            transition.total_c = transition.total_q
+            transition.index = 0
+            for U j = 0; j < transition.total_q; j += 1
+                transition.current[j] = transition.queue[j]
+            transition.total_q = 0
+            if transition.total_c == 0
+                break
