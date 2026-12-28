@@ -671,3 +671,37 @@ fn update_scroll()
 
     if (level_state.puffle.direction == DIRECTION_LEFT && level_state.puffle.pos.x <= 11 && tiles > 0)
         scroll -= U(level_state.puffle.timer * MOVEMENT_CONSTANT)
+
+/**
+Advances the animation of the hidden area being revealed in level 19
+
+depends on: level_state
+effect: update buffers, level_state
+*/
+fn advance_hidden_area_animation()
+    if level_state.hidden_path.stage == 0
+        return
+    if level_state.hidden_path.timer == 0
+        if level_state.hidden_path.stage == 1
+            change_tile_and_update(Coord(17, 12), 'A')
+            update_tile_in_level(Coord(14, 11), 'B')
+        else if level_state.hidden_path.stage == 2
+            change_tile_and_update(Coord(17, 11), 'A')
+        else if level_state.hidden_path.stage == 3
+            change_tile_and_update(Coord(17, 10), 'A')
+        else if level_state.hidden_path.stage == 4
+            change_tile_and_update(Coord(15, 10), 'A')
+        else if level_state.hidden_path.stage == 5
+            change_tile_and_update(Coord(16, 10), 'A')
+        else if level_state.hidden_path.stage == 42
+            change_tile_and_update(Coord(13, 3), 'A')
+        else if level_state.hidden_path.stage < 42
+            U animation_step = level_state.hidden_path.stage - 6
+            U animation_tile = animation_step & 3
+            change_tile_and_update(Coord(17 - animation_tile, 9 - (animation_step >> 2)), 'A')
+    level_state.hidden_path.timer += 1
+    if level_state.hidden_path.timer == 2
+        level_state.hidden_path.stage += 1
+        level_state.hidden_path.timer = 0
+        if level_state.hidden_path.stage == 44
+            level_state.hidden_path.stage = 0

@@ -327,3 +327,37 @@ fn get_level_ptr2(U level) CCC/levels
 fn update_scroll()
 : +inline
     return
+
+/**
+Advances the animation of the hidden area being revealed in level 19
+
+depends on: level_state
+effect: update buffers, level_state
+*/
+fn advance_hidden_area_animation()
+    if level_state.hidden_path.stage == 0
+        return
+    if level_state.hidden_path.timer == 0
+        if level_state.hidden_path.stage == 1
+            change_tile_and_update(Coord(14, 12), 'A')
+            update_tile_in_level(Coord(13, 11), 'B')
+        else if level_state.hidden_path.stage == 2
+            change_tile_and_update(Coord(14, 11), 'A')
+        else if level_state.hidden_path.stage == 3
+            change_tile_and_update(Coord(14, 10), 'A')
+        else if level_state.hidden_path.stage == 4
+            change_tile_and_update(Coord(13, 10), 'A')
+        else if level_state.hidden_path.stage == 5
+            change_tile_and_update(Coord(12, 10), 'A')
+        else if level_state.hidden_path.stage == 42
+            change_tile_and_update(Coord(10, 3), 'A')
+        else if level_state.hidden_path.stage < 42
+            U animation_step = level_state.hidden_path.stage - 6
+            U animation_tile = animation_step & 3
+            change_tile_and_update(Coord(14 - animation_tile, 9 - (animation_step >> 2)), 'A')
+    level_state.hidden_path.timer += 1
+    if level_state.hidden_path.timer == 2
+        level_state.hidden_path.stage += 1
+        level_state.hidden_path.timer = 0
+        if level_state.hidden_path.stage == 44
+            level_state.hidden_path.stage = 0
