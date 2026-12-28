@@ -341,6 +341,7 @@ fn advance_hidden_area_animation()
         if level_state.hidden_path.stage == 1
             change_tile_and_update(Coord(14, 12), 'A')
             update_tile_in_level(Coord(13, 11), 'B')
+            update_tile_in_level(Coord(10, 2), 'B')
         else if level_state.hidden_path.stage == 2
             change_tile_and_update(Coord(14, 11), 'A')
         else if level_state.hidden_path.stage == 3

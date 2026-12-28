@@ -672,10 +672,10 @@ effect: update mode, PPU, level_data, buffers, level_state, level_state, solved
 fn check_destination_tile()
     U tile = tile_at_coord(level_state.puffle.pos)
     if tile == 'D'
+        check_if_solved()
         if level_data.number == 19
             goto mode end(solved, time) : preserves
         else
-            check_if_solved()
             build_next_level()
     else
         if tile == 'S'
