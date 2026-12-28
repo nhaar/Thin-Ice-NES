@@ -1044,9 +1044,12 @@ effect: update buffers
 */
 fn add_tile_change_buffer(Coord cord, U type)
     UU base_addr = $2000
+    UU other = $23C0
+    Coord real = cord
     if (cord.x >= SCREEN_WIDTH)
         cord.x -= SCREEN_WIDTH
         base_addr = $2400
+        other = $27C0
 
     base_addr += UU(cord.x * 2 + cord.y * 64)
 
@@ -1055,6 +1058,8 @@ fn add_tile_change_buffer(Coord cord, U type)
     U index = U(quotient * 16) + remainder
     U topleft_x = cord.x - (cord.x & 1)
     U topleft_y = cord.y - (cord.y & 1)
+    real.x -= (real.x & 1)
+    real.y -= real.y & 1
 
     buffers.array[buffers.index] = PPUBuffer(base_addr, U(index * 2))
     buffers.array[buffers.index + 1] = PPUBuffer(0, U(index * 2) + 1)
@@ -1062,8 +1067,8 @@ fn add_tile_change_buffer(Coord cord, U type)
     buffers.array[buffers.index + 3] = PPUBuffer(0, U((index * 2) + 17))
 
     buffers.array[buffers.index + 4] = PPUBuffer(
-        $23C0 + UU(topleft_x >> 1) + UU((topleft_y >> 1) * 8),
-        get_tile_block_palette(Coord(topleft_x, topleft_y))
+        other + UU(topleft_x >> 1) + UU((topleft_y >> 1) * 8),
+        get_tile_block_palette(real)
     )
     buffers.index += 5
 
@@ -1705,7 +1710,7 @@ nmi main_nmi()
         buffers.index = 0
     ppu_upload_oam_poll_pads(0)
     {PPUMASK}(PPUMASK_ON | PPUMASK_NO_CLIP)
-    ppu_reset_scroll(scroll, 0)
+    ppu_set_mid_scroll(scroll, 0, 0)
     puf.process(PUF_DEFAULT)
 
 /**
