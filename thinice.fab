@@ -1456,6 +1456,7 @@ effect: update level_state
 fn advance_block_movement()
     if level_state.block.timer > 0
         if level_state.block.timer >= 6
+            level_state.block = move_obj(level_state.block)
             Coord block_coord = level_state.block.pos
             if !level_state.has_teleported && (tile_at_coord(block_coord) == 'T')
                 if compare_coord(level_state.tp1.pos, block_coord)
@@ -1464,7 +1465,7 @@ fn advance_block_movement()
                     block_coord = level_state.tp1.pos
                 level_state.block.pos = block_coord
             
-            level_state.block = move_obj(level_state.block)
+
             if can_block_move(level_state.block.direction)
                 level_state.block.timer = 1
             else
