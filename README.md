@@ -94,3 +94,9 @@ These things still need doing
 - Test on a real NES
 - (Potentially) timerless versions to reflect vanilla (only if the menus are improved)
 - (Potentially) Implementing the monochrome tiny version which has original levels with no scrolling
+
+# Contributing
+
+This project is mostly a fun solo idea. Nevertheless, as it still has things to do, I might accept pull requests.
+
+Gen AI is not to be used for any of the art, and LLMs are not to make any decision or big code writes.
