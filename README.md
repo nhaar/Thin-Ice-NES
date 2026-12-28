@@ -46,6 +46,8 @@ At the end of the day, the tradeoff comes between what feels better gameplay-wis
 ### Graphics
 This falls somewhat under screen size, but of course the NES graphics aren't vector like Flash, so the art is all drawn as pixel art. While a lot of the original art is made to look like pixel art, some of the original art featured smooth curves. The art that had unpixel art features look specially more rough, and the art that was pixel-ish, although not looking the same, does look quite similar for the most part.
 
+The colors are another added limitation: The color palette the NES has is limited, and each tile can only have so many colors. This makes a few sprites look quite different due to reduced colors available.
+
 ### Music
 The Thin Ice music was not made having the NES hardware limitations in mind. Chris Hendricks, the music composer, actually adressed this and made a stream attempting to recreate it given its limitations. That version isn't what's used by this project, as it wasn't completed, but the music is much more limited and sounds much more like an "8-bit" track.
 
